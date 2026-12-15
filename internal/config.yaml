@@ -1,0 +1,10 @@
+setting.general:
+  download_path: "~/Downloads"
+  auto_categorize: false
+  launch_on_startup: true
+  after_download_action: 1
+
+setting.network:
+  max_concurrent_downloads: 1
+  max_connections: 8
+  speed_limit_bit: 0
