@@ -11,6 +11,11 @@ type Setting struct {
 	UpdatedAt time.Time `db:"updated_at"`
 }
 
+type AppSetting struct {
+	General GeneralSetting
+	Network NetworkSetting
+}
+
 type GeneralSetting struct {
 	DownloadPath        string                       `json:"downloadPath"`
 	AutoCategorize      bool                         `json:"autoCategorize"`
