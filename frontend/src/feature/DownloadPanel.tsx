@@ -1,10 +1,13 @@
 import "./download.css";
+import { useState } from "react";
 import {
   DownloadCategory,
   DownloadStatus,
 } from "../../bindings/jade/internal/constant";
 import { Download } from "../../bindings/jade/internal/jade/response";
 import DownloadList from "./download/components/DownloadList";
+import DownloadPagination from "./download/components/DownloadPagination";
+import DownloadToolbar from "./download/components/DownloadToolbar";
 
 function DownloadsPanel() {
   const items: Download[] = [
@@ -42,9 +45,41 @@ function DownloadsPanel() {
     },
   ];
 
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<DownloadStatus>(DownloadStatus.$zero);
+  const [category, setCategory] = useState<DownloadCategory>(
+    DownloadCategory.$zero,
+  );
+  const [page, setPage] = useState(1);
+
+  const totalPages = 10;
+
   return (
     <div className="dl-panel">
+      <DownloadToolbar
+        search={search}
+        onSearchChange={setSearch}
+        status={status}
+        onStatusChange={(v) => {
+          setStatus(v);
+          setPage(1);
+        }}
+        category={category}
+        onCategoryChange={(v) => {
+          setCategory(v);
+          setPage(1);
+        }}
+        onAddUrl={() => console.log("open Add URL dialog")}
+        onOpenSettings={() => console.log("open settings")}
+      />
+
       <DownloadList items={items} isLoading={false} />
+
+      <DownloadPagination
+        page={page}
+        totalPages={totalPages}
+        onPageChange={setPage}
+      />
     </div>
   );
 }
