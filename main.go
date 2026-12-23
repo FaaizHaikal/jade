@@ -37,8 +37,8 @@ func main() {
 	defer core.Close()
 
 	app := application.New(application.Options{
-		Name:        "jade",
-		Description: "A demo of using raw HTML & CSS",
+		Name:        "J.A.D.E",
+		Description: "Just Another Download Engine",
 		Services: []application.Service{
 			application.NewService(core.SettingService),
 			application.NewService(core.DownloadService),
@@ -51,9 +51,9 @@ func main() {
 		},
 	})
 
+	// main window
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title: "Window 1",
-		// Window sized to the golden ratio (1000 / 618 ≈ 1.618).
+		Title:  "J.A.D.E",
 		Width:  1000,
 		Height: 618,
 		Mac: application.MacWindow{
@@ -61,8 +61,7 @@ func main() {
 			Backdrop:                application.MacBackdropTranslucent,
 			TitleBar:                application.MacTitleBarHiddenInset,
 		},
-		BackgroundColour: application.NewRGB(6, 7, 15),
-		URL:              "/",
+		URL: "/",
 	})
 
 	go func() {
