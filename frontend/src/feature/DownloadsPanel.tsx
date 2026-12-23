@@ -1,8 +1,10 @@
+import { useState } from "react";
 import "./download.css";
 import DownloadList from "./download/components/DownloadList";
 import DownloadPagination from "./download/components/DownloadPagination";
 import DownloadToolbar from "./download/components/DownloadToolbar";
-import { useDownloads } from "./download/hooks/useDownloads";
+import AddUrlDialog from "./download/components/AddUrlDialog";
+import { useDownloadList } from "./download/hooks/useDownloadList";
 
 function DownloadsPanel() {
   const {
@@ -13,19 +15,24 @@ function DownloadsPanel() {
     totalPages,
     isLoading,
     error,
-  } = useDownloads();
+    refresh,
+  } = useDownloadList();
+
+  const [addOpen, setAddOpen] = useState(false);
 
   return (
     <div className="dl-panel">
       <DownloadToolbar
         listQuery={listQuery}
         setFilter={setFilter}
-        onAddUrl={() => console.log("open Add URL dialog")}
+        onAddUrl={() => setAddOpen(true)}
         onOpenSettings={() => console.log("open settings")}
       />
 
       {error && (
-        <div className="dl-error">Failed to load downloads: {error.message}</div>
+        <div className="dl-error">
+          Failed to load downloads: {error.message}
+        </div>
       )}
 
       <DownloadList items={items} isLoading={isLoading} />
@@ -34,6 +41,12 @@ function DownloadsPanel() {
         page={listQuery.Page}
         totalPages={totalPages}
         onPageChange={(p) => patchListQuery({ Page: p })}
+      />
+
+      <AddUrlDialog
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        onAdded={() => refresh()}
       />
     </div>
   );

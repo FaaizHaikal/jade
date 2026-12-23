@@ -4,6 +4,7 @@ import {
 } from "../../../../bindings/jade/internal/constant";
 import { Search, ChevronDown, Plus, Settings } from "lucide-react";
 import { ListQuery } from "../../../../bindings/jade/internal/jade/request";
+import { CATEGORY_OPTIONS, STATUS_OPTIONS } from "../lib/options";
 
 type DownloadToolbarProps = {
   listQuery: ListQuery;
@@ -12,33 +13,22 @@ type DownloadToolbarProps = {
   onOpenSettings: () => void;
 };
 
-const STATUS_OPTIONS: { value: DownloadStatus; label: string }[] = [
-  { value: DownloadStatus.$zero, label: "All statuses" },
-  { value: DownloadStatus.DownloadStatusQueued, label: "Queued" },
-  { value: DownloadStatus.DownloadStatusDownloading, label: "Downloading" },
-  { value: DownloadStatus.DownloadStatusPaused, label: "Paused" },
-  { value: DownloadStatus.DownloadStatusCompleted, label: "Completed" },
-  { value: DownloadStatus.DownloadStatusFailed, label: "Failed" },
-  { value: DownloadStatus.DownloadStatusCancelled, label: "Cancelled" },
-];
-
-const CATEGORY_OPTIONS: { value: DownloadCategory; label: string }[] = [
-  { value: DownloadCategory.$zero, label: "All categories" },
-  { value: DownloadCategory.DownloadCategoryGeneral, label: "General" },
-  { value: DownloadCategory.DownloadCategoryDocument, label: "Documents" },
-  { value: DownloadCategory.DownloadCategoryAudio, label: "Audio" },
-  { value: DownloadCategory.DownloadCategoryImage, label: "Images" },
-  { value: DownloadCategory.DownloadCategoryVideo, label: "Video" },
-  { value: DownloadCategory.DownloadCategoryArchive, label: "Archives" },
-  { value: DownloadCategory.DownloadCategoryProgram, label: "Programs" },
-];
-
 function DownloadToolbar({
   listQuery,
   setFilter,
   onAddUrl,
   onOpenSettings,
 }: DownloadToolbarProps) {
+  const statusOptions = [
+    { value: DownloadStatus.$zero, label: "All statuses" },
+    ...STATUS_OPTIONS,
+  ];
+
+  const categoryOptions = [
+    { value: DownloadCategory.$zero, label: "All categories" },
+    ...CATEGORY_OPTIONS,
+  ];
+
   const filter = listQuery.Filter ?? {};
 
   return (
@@ -64,7 +54,7 @@ function DownloadToolbar({
           onChange={(e) => setFilter("status", e.target.value)}
           aria-label="Filter by status"
         >
-          {STATUS_OPTIONS.map((o) => (
+          {statusOptions.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
@@ -82,7 +72,7 @@ function DownloadToolbar({
           onChange={(e) => setFilter("category", e.target.value)}
           aria-label="Filter by category"
         >
-          {CATEGORY_OPTIONS.map((o) => (
+          {categoryOptions.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>

@@ -30,3 +30,10 @@ func (s *State) GetSetting() *entity.AppSetting {
 
 	return s.settings
 }
+
+func (s *State) GetDownloadPath() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	return s.settings.General.DownloadPath
+}

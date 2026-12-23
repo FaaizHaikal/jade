@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ListQuery } from "../../../../bindings/jade/internal/jade/request";
 import { SortBy } from "../../../../bindings/jade/internal/constant";
 import { DownloadService } from "../../../../bindings/jade/internal/jade/service";
-import { Download, Page } from "../../../../bindings/jade/internal/jade/response";
+import {
+  Download,
+  Page,
+} from "../../../../bindings/jade/internal/jade/response";
 
 function defaultQuery(): ListQuery {
   return {
@@ -13,7 +16,7 @@ function defaultQuery(): ListQuery {
   };
 }
 
-export function useDownloads() {
+export function useDownloadList() {
   const [listQuery, setListQuery] = useState<ListQuery>(() => defaultQuery());
   const [listResponse, setListResponse] = useState<Page<Download>>();
   const [isLoading, setIsLoading] = useState(true);

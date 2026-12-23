@@ -9,12 +9,15 @@ import (
 	"jade/internal/jade/repository"
 	"jade/internal/jade/service"
 	"jade/internal/jade/service/state"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type App struct {
 	Infra           *infra.Infra
 	SettingService  *service.SettingService
 	DownloadService *service.DownloadService
+	DialogService   *service.DialogService
 }
 
 func NewApp(ctx context.Context, migrations embed.FS) (*App, error) {
@@ -50,12 +53,18 @@ func NewApp(ctx context.Context, migrations embed.FS) (*App, error) {
 
 	settingService := service.NewSettingService(state, settingRepo)
 	downloadService, err := service.NewDownloadService(state, downloadRepo)
+	dialogService := service.NewDialogService(state)
 
 	return &App{
 		Infra:           reg,
 		SettingService:  settingService,
 		DownloadService: downloadService,
+		DialogService:   dialogService,
 	}, nil
+}
+
+func (a *App) InjectWails(w *application.App) {
+	a.DialogService.InjectApp(w)
 }
 
 func (a *App) Close() {

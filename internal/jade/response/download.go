@@ -21,3 +21,10 @@ type Download struct {
 	TotalBytes      int64                     `json:"totalBytes"`
 	DownloadedBytes int64                     `json:"downloadedBytes"`
 }
+
+type ProbeMetadataResult struct {
+	FileName        string                    `json:"fileName"`
+	Category        constant.DownloadCategory `json:"category"`
+	DestinationPath string                    `json:"destinationPath"`
+	TotalBytes      int64                     `json:"totalBytes"`
+}

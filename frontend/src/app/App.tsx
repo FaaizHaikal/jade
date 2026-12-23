@@ -1,4 +1,4 @@
-import DownloadsPanel from "../feature/DownloadPanel";
+import DownloadsPanel from "../feature/DownloadsPanel";
 
 function App() {
   return (

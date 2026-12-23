@@ -42,6 +42,7 @@ func main() {
 		Services: []application.Service{
 			application.NewService(core.SettingService),
 			application.NewService(core.DownloadService),
+			application.NewService(core.DialogService),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -71,6 +72,8 @@ func main() {
 			time.Sleep(time.Second)
 		}
 	}()
+
+	core.InjectWails(app)
 
 	// Run the application. This blocks until the application has been exited.
 	err = app.Run()
