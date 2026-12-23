@@ -32,6 +32,7 @@ func NewApp(ctx context.Context, migrations embed.FS) (*App, error) {
 	}
 
 	settingRepo := repository.NewSettingRepository(sqlite.DB())
+	downloadRepo := repository.NewDownloadRepository(sqlite.DB())
 
 	// seed default settings
 	err = settingRepo.SeedDefault(ctx)
@@ -48,7 +49,7 @@ func NewApp(ctx context.Context, migrations embed.FS) (*App, error) {
 	state := state.NewAppState(setting)
 
 	settingService := service.NewSettingService(state, settingRepo)
-	downloadService, err := service.NewDownloadService(state)
+	downloadService, err := service.NewDownloadService(state, downloadRepo)
 
 	return &App{
 		Infra:           reg,

@@ -3,14 +3,11 @@ import {
   DownloadStatus,
 } from "../../../../bindings/jade/internal/constant";
 import { Search, ChevronDown, Plus, Settings } from "lucide-react";
+import { ListQuery } from "../../../../bindings/jade/internal/jade/request";
 
 type DownloadToolbarProps = {
-  search: string;
-  onSearchChange: (v: string) => void;
-  status: DownloadStatus;
-  onStatusChange: (v: DownloadStatus) => void;
-  category: DownloadCategory;
-  onCategoryChange: (v: DownloadCategory) => void;
+  listQuery: ListQuery;
+  setFilter: (key: string, value: string | undefined) => void;
   onAddUrl: () => void;
   onOpenSettings: () => void;
 };
@@ -37,15 +34,13 @@ const CATEGORY_OPTIONS: { value: DownloadCategory; label: string }[] = [
 ];
 
 function DownloadToolbar({
-  search,
-  onSearchChange,
-  status,
-  onStatusChange,
-  category,
-  onCategoryChange,
+  listQuery,
+  setFilter,
   onAddUrl,
   onOpenSettings,
 }: DownloadToolbarProps) {
+  const filter = listQuery.Filter ?? {};
+
   return (
     <div className="dl-toolbar">
       <div className="dl-search">
@@ -56,8 +51,8 @@ function DownloadToolbar({
           className="dl-search-input"
           type="text"
           placeholder="Search downloads…"
-          value={search}
-          onChange={(e) => onSearchChange(e.target.value)}
+          value={filter["fileName"] ?? ""}
+          onChange={(e) => setFilter("fileName", e.target.value)}
           aria-label="Search downloads"
         />
       </div>
@@ -65,8 +60,8 @@ function DownloadToolbar({
       <div className="dl-filter">
         <select
           className="dl-filter-select"
-          value={status}
-          onChange={(e) => onStatusChange(e.target.value as DownloadStatus)}
+          value={filter["status"] ?? DownloadStatus.$zero}
+          onChange={(e) => setFilter("status", e.target.value)}
           aria-label="Filter by status"
         >
           {STATUS_OPTIONS.map((o) => (
@@ -83,8 +78,8 @@ function DownloadToolbar({
       <div className="dl-filter">
         <select
           className="dl-filter-select"
-          value={category}
-          onChange={(e) => onCategoryChange(e.target.value as DownloadCategory)}
+          value={filter["category"] ?? DownloadCategory.$zero}
+          onChange={(e) => setFilter("category", e.target.value)}
           aria-label="Filter by category"
         >
           {CATEGORY_OPTIONS.map((o) => (

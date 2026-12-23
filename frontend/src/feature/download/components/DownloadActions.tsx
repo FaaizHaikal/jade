@@ -50,10 +50,10 @@ function DownloadActions({ id, status }: DownloadActionsProps) {
     };
   }, [menuOpen]);
 
-  const closeAnd = (fn: () => void) => () => {
-    setMenuOpen(false);
-    fn();
-  };
+  // const closeAnd = (fn: () => void) => () => {
+  //   setMenuOpen(false);
+  //   fn();
+  // };
 
   const isActive = status === DownloadStatus.DownloadStatusDownloading;
   const isPaused = status === DownloadStatus.DownloadStatusPaused;
