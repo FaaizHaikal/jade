@@ -8,19 +8,27 @@ import (
 	"jade/internal/infra"
 	"jade/internal/jade/repository"
 	"jade/internal/jade/service"
+	"jade/internal/jade/service/event"
+	"jade/internal/jade/service/event/producer"
 	"jade/internal/jade/service/state"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type App struct {
-	Infra           *infra.Infra
+	wails *application.App
+
+	Infra *infra.Infra
+
+	EventManager *event.EventManager
+	EventEmitter *event.WailsEmitter
+
 	SettingService  *service.SettingService
 	DownloadService *service.DownloadService
 	DialogService   *service.DialogService
 }
 
-func NewApp(ctx context.Context, migrations embed.FS) (*App, error) {
+func NewApp(ctx context.Context, migrations embed.FS, wails *application.App) (*App, error) {
 	cfg := config.NewDefault()
 
 	reg, err := infra.Registry(ctx, cfg)
@@ -49,22 +57,39 @@ func NewApp(ctx context.Context, migrations embed.FS) (*App, error) {
 		return nil, fmt.Errorf("failed to get app settings: %w", err)
 	}
 
+	eventManager := event.NewEventManager()
+	eventEmitter := event.NewEmitter(wails)
+
+	activeDownloadProducer := producer.NewActiveDownloadProducer(eventEmitter)
+
+	eventManager.Register(activeDownloadProducer)
+
 	state := state.NewAppState(setting)
 
 	settingService := service.NewSettingService(state, settingRepo)
-	downloadService, err := service.NewDownloadService(state, downloadRepo)
+	downloadService, err := service.NewDownloadService(state, downloadRepo, activeDownloadProducer)
 	dialogService := service.NewDialogService(state)
 
-	return &App{
+	app := &App{
+		wails:           wails,
 		Infra:           reg,
+		EventManager:    eventManager,
+		EventEmitter:    eventEmitter,
 		SettingService:  settingService,
 		DownloadService: downloadService,
 		DialogService:   dialogService,
-	}, nil
+	}
+
+	app.RegisterServices()
+	app.EventManager.RunBackgrounds(ctx)
+
+	return app, nil
 }
 
-func (a *App) InjectWails(w *application.App) {
-	a.DialogService.InjectApp(w)
+func (a *App) RegisterServices() {
+	a.wails.RegisterService(application.NewService(a.SettingService))
+	a.wails.RegisterService(application.NewService(a.DownloadService))
+	a.wails.RegisterService(application.NewService(a.DialogService))
 }
 
 func (a *App) Close() {

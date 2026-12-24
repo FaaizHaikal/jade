@@ -6,10 +6,12 @@ import (
 	"io"
 	"jade/internal/constant"
 	"jade/internal/jade/dao"
+	"jade/internal/jade/dto/message"
 	"jade/internal/jade/dto/request"
 	"jade/internal/jade/dto/response"
 	"jade/internal/jade/repository"
 	"jade/internal/jade/service/download"
+	"jade/internal/jade/service/event/producer"
 	"jade/internal/jade/service/state"
 	"jade/internal/jade/validation"
 	"log"
@@ -30,11 +32,14 @@ const (
 type DownloadService struct {
 	client *http.Client
 
-	state *state.State
-	repo  repository.DownloadRepository
+	state                  *state.State
+	repo                   repository.DownloadRepository
+	activeDownloadProducer *producer.ActiveDownloadProducer
 }
 
-func NewDownloadService(state *state.State, repo repository.DownloadRepository) (*DownloadService, error) {
+func NewDownloadService(state *state.State, repo repository.DownloadRepository,
+	activeDownloadProducer *producer.ActiveDownloadProducer,
+) (*DownloadService, error) {
 	return &DownloadService{
 		client: &http.Client{
 			Transport: &http.Transport{
@@ -44,8 +49,9 @@ func NewDownloadService(state *state.State, repo repository.DownloadRepository) 
 				IdleConnTimeout:     DefaultTimeout,
 			},
 		},
-		state: state,
-		repo:  repo,
+		state:                  state,
+		repo:                   repo,
+		activeDownloadProducer: activeDownloadProducer,
 	}, nil
 }
 
@@ -138,6 +144,13 @@ func (s *DownloadService) executeDownload(record *dao.Download) {
 		return
 	}
 
+	s.activeDownloadProducer.Register(message.ActiveDownload{
+		ID:              record.ID,
+		Status:          constant.DownloadStatusDownloading,
+		TotalBytes:      record.TotalBytes,
+		DownloadedBytes: record.DownloadedBytes,
+	})
+
 	err := s.runDownload(ctx, record)
 	if err != nil {
 		record.Status = constant.DownloadStatusFailed
@@ -147,6 +160,16 @@ func (s *DownloadService) executeDownload(record *dao.Download) {
 		record.Status = constant.DownloadStatusCompleted
 		record.CompletedAt = dao.NewNullUnixMilliTimeNow()
 	}
+
+	s.activeDownloadProducer.Register(message.ActiveDownload{
+		ID:              record.ID,
+		Status:          record.Status,
+		DownloadedBytes: record.DownloadedBytes,
+		TotalBytes:      record.TotalBytes,
+	})
+
+	s.activeDownloadProducer.Emit()
+	s.activeDownloadProducer.Delete(record.ID)
 
 	if updateErr := s.repo.UpdateHistory(ctx, record); updateErr != nil {
 		log.Printf("update download history: %v", updateErr)
@@ -177,6 +200,13 @@ func (s *DownloadService) runDownload(ctx context.Context, record *dao.Download)
 	if record.FileName == "" {
 		record.FileName = download.ResolveFileName(resp, parsedUrl, DefaultDownloadFileName)
 	}
+
+	s.activeDownloadProducer.Register(message.ActiveDownload{
+		ID:              record.ID,
+		Status:          record.Status,
+		DownloadedBytes: record.DownloadedBytes,
+		TotalBytes:      record.TotalBytes,
+	})
 
 	err = s.repo.UpdateHistory(ctx, record)
 	if err != nil {
@@ -262,7 +292,7 @@ func (s *DownloadService) segmentedDownloadStream(ctx context.Context, record *d
 		go func(segment *dao.DownloadSegment) {
 			defer wg.Done()
 
-			if err := s.downloadSegment(ctx, parsedUrl, file, segment, record.TotalBytes); err != nil {
+			if err := s.downloadSegment(ctx, record.ID, parsedUrl, file, segment, record.TotalBytes); err != nil {
 				segment.Status = constant.DownloadStatusFailed
 				segment.LastError = err.Error()
 				_ = s.repo.UpdateSegment(ctx, segment)
@@ -296,7 +326,7 @@ func (s *DownloadService) segmentedDownloadStream(ctx context.Context, record *d
 }
 
 // download target file with range bytes
-func (s *DownloadService) downloadSegment(ctx context.Context, url string, file *os.File, seg *dao.DownloadSegment, totalBytes int64) error {
+func (s *DownloadService) downloadSegment(ctx context.Context, downloadId, url string, file *os.File, seg *dao.DownloadSegment, totalBytes int64) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return fmt.Errorf("create segment request: %w", err)
@@ -322,6 +352,9 @@ func (s *DownloadService) downloadSegment(ctx context.Context, url string, file 
 	expectedSize := seg.EndByte - seg.StartByte + 1
 
 	pw := download.NewProgressWriter(file, seg.StartByte)
+	pw.OnWrite = func(n int64) {
+		s.activeDownloadProducer.AddDownloadedBytes(downloadId, n)
+	}
 	limitedBody := io.LimitReader(resp.Body, expectedSize)
 
 	_, err = io.Copy(pw, limitedBody)
@@ -345,6 +378,9 @@ func (s *DownloadService) singleDownloadStream(record *dao.Download, probeResp *
 	defer file.Close()
 
 	pw := download.NewProgressWriter(file, 0)
+	pw.OnWrite = func(n int64) {
+		s.activeDownloadProducer.AddDownloadedBytes(record.ID, n)
+	}
 	_, err = io.Copy(pw, probeResp.Body)
 	record.DownloadedBytes = pw.Written
 
@@ -368,8 +404,6 @@ func composeDownload(d *dao.Download) response.Download {
 		Status:          d.Status,
 		Category:        d.Category,
 		DestinationPath: d.DestinationPath,
-		TempPath:        d.TempPath,
-		ETag:            d.ETag,
 		LastError:       d.LastError,
 		CreatedAt:       d.CreatedAt.Time,
 		CompletedAt:     d.CompletedAt.Ptr(),

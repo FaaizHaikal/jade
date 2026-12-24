@@ -7,10 +7,9 @@ import { DownloadCategoryIcon } from "./DownloadCategoryIcon";
 
 type DownloadItemProps = {
   item: Download;
-  speed?: number;
 };
 
-function DownloadItem({ item, speed }: DownloadItemProps) {
+function DownloadItem({ item }: DownloadItemProps) {
   const progress =
     item.totalBytes > 0
       ? Math.min(item.downloadedBytes / item.totalBytes, 1)
@@ -21,7 +20,7 @@ function DownloadItem({ item, speed }: DownloadItemProps) {
       : Math.round(progress * 100);
   const isDownloading =
     item.status === DownloadStatus.DownloadStatusDownloading;
-  const meta = buildMetadata(item, speed);
+  const meta = buildMetadata(item);
 
   return (
     <div className="dl-card">

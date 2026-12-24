@@ -8,7 +8,6 @@ export type MetadataSegment = {
 
 export function buildMetadata(
   download: Download,
-  speed?: number,
 ): MetadataSegment[] {
   const done = formatBytes(download.downloadedBytes);
   const total = formatBytes(download.totalBytes);
@@ -27,10 +26,10 @@ export function buildMetadata(
 
     case DownloadStatus.DownloadStatusDownloading:
       doneSize();
-      if (speed) metadata.push({ text: `${formatBytes(speed)}/s` });
-      if (speed && speed > 0)
+      if (download.speed) metadata.push({ text: `${formatBytes(download.speed)}/s` });
+      if (download.speed && download.speed > 0)
         metadata.push({
-          text: `${formatDuration((download.totalBytes - download.downloadedBytes) / speed)} left`,
+          text: `${formatDuration((download.totalBytes - download.downloadedBytes) / download.speed)} left`,
         });
       break;
 

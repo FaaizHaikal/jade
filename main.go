@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 	"embed"
-	"jade/internal/app"
 
 	"log"
-	"time"
+
+	jadeApp "jade/internal/app"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -22,28 +22,10 @@ var assets embed.FS
 //go:embed all:internal/migration/*.sql
 var migrations embed.FS
 
-func init() {
-	application.RegisterEvent[string]("time")
-}
-
 func main() {
-	ctx := context.Background()
-
-	core, err := app.NewApp(ctx, migrations)
-	if err != nil {
-		log.Fatal(err)
-		return
-	}
-	defer core.Close()
-
 	app := application.New(application.Options{
 		Name:        "J.A.D.E",
 		Description: "Just Another Download Engine",
-		Services: []application.Service{
-			application.NewService(core.SettingService),
-			application.NewService(core.DownloadService),
-			application.NewService(core.DialogService),
-		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},
@@ -65,15 +47,13 @@ func main() {
 		URL: "/",
 	})
 
-	go func() {
-		for {
-			now := time.Now().Format(time.RFC1123)
-			app.Event.Emit("time", now)
-			time.Sleep(time.Second)
-		}
-	}()
-
-	core.InjectWails(app)
+	ctx := context.Background()
+	core, err := jadeApp.NewApp(ctx, migrations, app)
+	if err != nil {
+		log.Fatal(err)
+		return
+	}
+	defer core.Close()
 
 	// Run the application. This blocks until the application has been exited.
 	err = app.Run()

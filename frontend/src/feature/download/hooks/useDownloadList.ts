@@ -6,6 +6,8 @@ import {
   Download,
   Page,
 } from "../../../../bindings/jade/internal/jade/dto/response";
+import { Events } from "@wailsio/runtime";
+import { ActiveDownload } from "../../../../bindings/jade/internal/jade/dto/message";
 
 function defaultQuery(): ListQuery {
   return {
@@ -57,6 +59,31 @@ export function useDownloadList() {
       if (id === requestIdRef.current) setIsLoading(false);
     }
   }, [listQuery]);
+
+  useEffect(() => {
+    const cancel = Events.On("download:active", (e) => {
+      const updates = Object.values(e.data as Record<string, ActiveDownload>);
+
+      setListResponse((prev) => {
+        if (!prev) return prev;
+
+        const updateMap = new Map(
+          updates.map((download) => [download.id, download]),
+        );
+
+        return {
+          ...prev,
+          items:
+            prev.items?.map((item) => {
+              const update = updateMap.get(item.id);
+              return update ? { ...item, ...update } : item;
+            }) ?? null,
+        };
+      });
+    });
+
+    return () => cancel();
+  }, []);
 
   useEffect(() => {
     refresh();
