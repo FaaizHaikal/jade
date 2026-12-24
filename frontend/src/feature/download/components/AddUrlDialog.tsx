@@ -7,7 +7,7 @@ import { DownloadCategory } from "../../../../bindings/jade/internal/constant";
 import { ChevronDown, FolderOpen } from "lucide-react";
 import { CATEGORY_OPTIONS } from "../lib/options";
 import { formatBytes } from "../lib/format";
-import { AddDownload } from "../../../../bindings/jade/internal/jade/request";
+import { AddDownload } from "../../../../bindings/jade/internal/jade/dto/request";
 
 type AddUrlDialogProps = {
   open: boolean;

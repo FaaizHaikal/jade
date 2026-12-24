@@ -1,6 +1,6 @@
 package validation
 
-import "jade/internal/jade/request"
+import "jade/internal/jade/dto/request"
 
 const (
 	defaultPageSize = 10

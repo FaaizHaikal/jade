@@ -1,5 +1,5 @@
 import { DownloadStatus } from "../../../../bindings/jade/internal/constant";
-import { Download } from "../../../../bindings/jade/internal/jade/response";
+import { Download } from "../../../../bindings/jade/internal/jade/dto/response";
 import { formatBytes, formatDuration, formatRelative } from "./format";
 
 export type MetadataSegment = {

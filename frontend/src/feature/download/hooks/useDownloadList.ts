@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ListQuery } from "../../../../bindings/jade/internal/jade/request";
+import { ListQuery } from "../../../../bindings/jade/internal/jade/dto/request";
 import { SortBy } from "../../../../bindings/jade/internal/constant";
 import { DownloadService } from "../../../../bindings/jade/internal/jade/service";
 import {
   Download,
   Page,
-} from "../../../../bindings/jade/internal/jade/response";
+} from "../../../../bindings/jade/internal/jade/dto/response";
 
 function defaultQuery(): ListQuery {
   return {

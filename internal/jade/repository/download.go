@@ -4,15 +4,19 @@ import (
 	"context"
 	"fmt"
 	"jade/internal/constant"
-	"jade/internal/jade/entity"
-	"jade/internal/jade/request"
+	"jade/internal/jade/dao"
+	"jade/internal/jade/dto/request"
 	"strings"
 
 	"github.com/jmoiron/sqlx"
 )
 
 type DownloadRepository interface {
-	GetDownloadList(ctx context.Context, req *request.ListQuery) ([]*entity.Download, int64, error)
+	GetDownloadList(ctx context.Context, req *request.ListQuery) ([]*dao.Download, int64, error)
+	InsertHistory(ctx context.Context, d *dao.Download) error
+	UpdateHistory(ctx context.Context, d *dao.Download) error
+	InsertSegment(ctx context.Context, segments []*dao.DownloadSegment) error
+	UpdateSegment(ctx context.Context, seg *dao.DownloadSegment) error
 }
 
 var _ DownloadRepository = (*downloadRepository)(nil)
@@ -27,7 +31,7 @@ func NewDownloadRepository(db *sqlx.DB) DownloadRepository {
 	}
 }
 
-func (r *downloadRepository) GetDownloadList(ctx context.Context, req *request.ListQuery) ([]*entity.Download, int64, error) {
+func (r *downloadRepository) GetDownloadList(ctx context.Context, req *request.ListQuery) ([]*dao.Download, int64, error) {
 	where, whereArgs := parseListFilter(req)
 	order := parseListOrder(req)
 
@@ -41,12 +45,109 @@ func (r *downloadRepository) GetDownloadList(ctx context.Context, req *request.L
 		" ORDER BY created_at " + order + " LIMIT ? OFFSET ?"
 	listArgs := append(append([]any{}, whereArgs...), req.Size, (req.Page-1)*req.Size)
 
-	downloads := make([]*entity.Download, 0)
+	downloads := make([]*dao.Download, 0)
 	if err := r.db.SelectContext(ctx, &downloads, listQuery, listArgs...); err != nil {
 		return nil, 0, fmt.Errorf("failed to query list downloads: %w", err)
 	}
 
 	return downloads, total, nil
+}
+
+func (r *downloadRepository) InsertHistory(ctx context.Context, d *dao.Download) error {
+	query := `
+		INSERT INTO downloads (
+			id, url, file_name, content_type, status, category,
+			destination_path, temp_path, support_ranges, etag, last_error,
+			created_at, completed_at, total_bytes, downloaded_bytes
+		) VALUES (
+			:id, :url, :file_name, :content_type, :status, :category,
+			:destination_path, :temp_path, :support_ranges, :etag, :last_error,
+			:created_at, :completed_at, :total_bytes, :downloaded_bytes
+		)
+	`
+	if _, err := r.db.NamedExecContext(ctx, query, d); err != nil {
+		return fmt.Errorf("insert download: %w", err)
+	}
+	return nil
+}
+
+func (r *downloadRepository) UpdateHistory(ctx context.Context, d *dao.Download) error {
+	query := `
+		UPDATE downloads SET
+			status = :status,
+			file_name = :file_name,
+			category = :category,
+			destination_path = :destination_path,
+			temp_path = :temp_path,
+			support_ranges = :support_ranges,
+			etag = :etag,
+			last_error = :last_error,
+			completed_at = :completed_at,
+			total_bytes = :total_bytes,
+			downloaded_bytes = :downloaded_bytes
+		WHERE id = :id
+	`
+	res, err := r.db.NamedExecContext(ctx, query, d)
+	if err != nil {
+		return fmt.Errorf("update download: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("update download: no row with id %s", d.ID)
+	}
+	return nil
+}
+
+func (r *downloadRepository) InsertSegment(ctx context.Context, segments []*dao.DownloadSegment) error {
+	if len(segments) == 0 {
+		return nil
+	}
+
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback()
+
+	query := `
+		INSERT INTO download_segments (
+			download_id, segment_index, start_byte, end_byte,
+			downloaded_bytes, status, last_error,
+			created_at, completed_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`
+
+	for _, seg := range segments {
+		if _, err := tx.ExecContext(ctx, query,
+			seg.DownloadID, seg.Index, seg.StartByte, seg.EndByte,
+			seg.DownloadedBytes, seg.Status, seg.LastError,
+			seg.CreatedAt, seg.CompletedAt,
+		); err != nil {
+			return fmt.Errorf("insert segment %d: %w", seg.Index, err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit tx: %w", err)
+	}
+	return nil
+}
+
+func (r *downloadRepository) UpdateSegment(ctx context.Context, seg *dao.DownloadSegment) error {
+	query := `
+		UPDATE download_segments SET
+			downloaded_bytes = ?,
+			status = ?,
+			last_error = ?,
+			completed_at = ?
+		WHERE download_id = ? AND segment_index = ?
+	`
+	if _, err := r.db.ExecContext(ctx, query,
+		seg.DownloadedBytes, seg.Status, seg.LastError,
+		seg.CompletedAt, seg.DownloadID, seg.Index,
+	); err != nil {
+		return fmt.Errorf("update segment %s/%d: %w", seg.DownloadID, seg.Index, err)
+	}
+	return nil
 }
 
 func parseListFilter(req *request.ListQuery) (string, []any) {

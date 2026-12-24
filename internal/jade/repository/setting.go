@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"jade/internal/constant"
-	"jade/internal/jade/entity"
+	"jade/internal/jade/dao"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -13,7 +13,7 @@ import (
 
 type SettingRepository interface {
 	SeedDefault(ctx context.Context) error
-	GetSettings(ctx context.Context) (*entity.AppSetting, error)
+	GetSettings(ctx context.Context) (*dao.AppSetting, error)
 }
 
 var _ SettingRepository = (*settingRepository)(nil)
@@ -30,8 +30,8 @@ func NewSettingRepository(db *sqlx.DB) SettingRepository {
 
 func (r *settingRepository) SeedDefault(ctx context.Context) error {
 	defaults := map[constant.AppSettingKey]any{
-		constant.AppSettingKeyGeneral: entity.NewDefaultGeneralSetting(),
-		constant.AppSettingKeyNetwork: entity.NewDefaultNetworkSetting(),
+		constant.AppSettingKeyGeneral: dao.NewDefaultGeneralSetting(),
+		constant.AppSettingKeyNetwork: dao.NewDefaultNetworkSetting(),
 	}
 
 	tx, err := r.db.BeginTxx(ctx, nil)
@@ -63,13 +63,13 @@ func (r *settingRepository) SeedDefault(ctx context.Context) error {
 	return nil
 }
 
-func (r *settingRepository) GetSettings(ctx context.Context) (*entity.AppSetting, error) {
-	var rows []entity.Setting
+func (r *settingRepository) GetSettings(ctx context.Context) (*dao.AppSetting, error) {
+	var rows []dao.Setting
 	if err := r.db.SelectContext(ctx, &rows, `SELECT key, value FROM settings`); err != nil {
 		return nil, fmt.Errorf("failed to query settings: %w", err)
 	}
 
-	var settings entity.AppSetting
+	var settings dao.AppSetting
 	for _, row := range rows {
 		if err := unmarshalSetting(constant.AppSettingKey(row.Key), row.Value, &settings); err != nil {
 			return nil, err
@@ -79,7 +79,7 @@ func (r *settingRepository) GetSettings(ctx context.Context) (*entity.AppSetting
 	return &settings, nil
 }
 
-func unmarshalSetting(key constant.AppSettingKey, raw json.RawMessage, settings *entity.AppSetting) error {
+func unmarshalSetting(key constant.AppSettingKey, raw json.RawMessage, settings *dao.AppSetting) error {
 	var target any
 
 	switch key {

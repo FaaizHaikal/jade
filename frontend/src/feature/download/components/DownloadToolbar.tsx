@@ -3,7 +3,7 @@ import {
   DownloadStatus,
 } from "../../../../bindings/jade/internal/constant";
 import { Search, ChevronDown, Plus, Settings } from "lucide-react";
-import { ListQuery } from "../../../../bindings/jade/internal/jade/request";
+import { ListQuery } from "../../../../bindings/jade/internal/jade/dto/request";
 import { CATEGORY_OPTIONS, STATUS_OPTIONS } from "../lib/options";
 
 type DownloadToolbarProps = {

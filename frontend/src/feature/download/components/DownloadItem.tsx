@@ -1,6 +1,6 @@
 import { Fragment } from "react/jsx-runtime";
 import { DownloadStatus } from "../../../../bindings/jade/internal/constant";
-import { Download } from "../../../../bindings/jade/internal/jade/response";
+import { Download } from "../../../../bindings/jade/internal/jade/dto/response";
 import { buildMetadata } from "../lib/metadata";
 import DownloadActions from "./DownloadActions";
 import { DownloadCategoryIcon } from "./DownloadCategoryIcon";

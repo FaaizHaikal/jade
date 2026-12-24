@@ -1,4 +1,4 @@
-import { Download } from "../../../../bindings/jade/internal/jade/response";
+import { Download } from "../../../../bindings/jade/internal/jade/dto/response";
 import DownloadItem from "./DownloadItem";
 
 type DownloadListProps = {
