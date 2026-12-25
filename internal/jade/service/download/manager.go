@@ -20,7 +20,15 @@ type runningDownload struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	record *dao.Download
+	reason cancelReason
 }
+
+type cancelReason uint8
+
+const (
+	cancelReasonPause cancelReason = iota
+	cancelReasonCancel
+)
 
 type DownloadManager struct {
 	mu      sync.RWMutex
@@ -80,6 +88,7 @@ func (m *DownloadManager) Start(ctx context.Context, record *dao.Download) {
 		cancel: cancel,
 		done:   make(chan struct{}),
 		record: record,
+		reason: cancelReasonPause,
 	}
 
 	m.mu.Lock()
@@ -96,6 +105,9 @@ func (m *DownloadManager) Pause(ctx context.Context, id string) error {
 		return fmt.Errorf("download %s is not running", id)
 	}
 
+	m.mu.Lock()
+	runtime.reason = cancelReasonPause
+	m.mu.Unlock()
 	runtime.cancel()
 	<-runtime.done
 	return nil
@@ -119,6 +131,7 @@ func (m *DownloadManager) Resume(ctx context.Context, id string) error {
 		cancel: cancel,
 		done:   make(chan struct{}),
 		record: record,
+		reason: cancelReasonPause,
 	}
 
 	m.mu.Lock()
@@ -130,6 +143,140 @@ func (m *DownloadManager) Resume(ctx context.Context, id string) error {
 	m.running[id] = runtime
 	m.mu.Unlock()
 	m.launch(runCtx, runtime)
+	return nil
+}
+
+func (m *DownloadManager) Cancel(ctx context.Context, id string) error {
+	m.mu.RLock()
+	runtime, exists := m.running[id]
+	m.mu.RUnlock()
+
+	if exists {
+		m.mu.Lock()
+		runtime.reason = cancelReasonCancel
+		m.mu.Unlock()
+		runtime.cancel()
+		<-runtime.done
+		return nil
+	}
+
+	record, err := m.repo.GetDownload(ctx, id)
+	if err != nil {
+		return err
+	}
+	if record == nil {
+		return fmt.Errorf("download %s not found", id)
+	}
+	if record.Status != constant.DownloadStatusQueued &&
+		record.Status != constant.DownloadStatusPaused {
+		return fmt.Errorf("download %s cannot be cancelled from status %s", id, record.Status)
+	}
+
+	record.Status = constant.DownloadStatusCancelled
+	record.LastError = ""
+	m.cleanupRecord(record)
+	persistCtx := context.WithoutCancel(ctx)
+	if err := m.repo.UpdateHistory(persistCtx, record); err != nil {
+		return fmt.Errorf("cancel download %s: %w", id, err)
+	}
+	m.producer.Delete(id)
+	return nil
+}
+
+func (m *DownloadManager) Retry(ctx context.Context, id string) error {
+	m.mu.RLock()
+	_, exists := m.running[id]
+	m.mu.RUnlock()
+	if exists {
+		return fmt.Errorf("download %s is already running", id)
+	}
+
+	record, err := m.repo.GetDownload(ctx, id)
+	if err != nil {
+		return err
+	}
+	if record == nil {
+		return fmt.Errorf("download %s not found", id)
+	}
+	if record.Status != constant.DownloadStatusFailed &&
+		record.Status != constant.DownloadStatusCancelled &&
+		record.Status != constant.DownloadStatusCompleted {
+		return fmt.Errorf("download %s cannot be retried from status %s", id, record.Status)
+	}
+
+	if record.TempPath != "" {
+		m.cleanupRecord(record)
+	}
+	if err := m.repo.DeleteSegments(context.WithoutCancel(ctx), id); err != nil {
+		return err
+	}
+
+	record.Status = constant.DownloadStatusQueued
+	record.LastError = ""
+	record.CompletedAt = dao.NullUnixMilliTime{}
+	record.TotalBytes = 0
+	record.DownloadedBytes = 0
+	record.SupportsRanges = false
+	record.ETag = ""
+
+	persistCtx := context.WithoutCancel(ctx)
+	if err := m.repo.UpdateHistory(persistCtx, record); err != nil {
+		return fmt.Errorf("retry download %s: %w", id, err)
+	}
+	m.Start(persistCtx, record)
+	return nil
+}
+
+func (m *DownloadManager) RemoveHistory(ctx context.Context, id string) error {
+	m.mu.RLock()
+	_, exists := m.running[id]
+	m.mu.RUnlock()
+	if exists {
+		return fmt.Errorf("download %s is still running", id)
+	}
+
+	record, err := m.repo.GetDownload(ctx, id)
+	if err != nil {
+		return err
+	}
+	if record == nil {
+		return fmt.Errorf("download %s not found", id)
+	}
+	persistCtx := context.WithoutCancel(ctx)
+	if err := m.repo.DeleteHistory(persistCtx, id); err != nil {
+		return err
+	}
+	m.producer.Delete(id)
+	return nil
+}
+
+func (m *DownloadManager) DeleteFileAndHistory(ctx context.Context, id string) error {
+	m.mu.RLock()
+	_, exists := m.running[id]
+	m.mu.RUnlock()
+	if exists {
+		return fmt.Errorf("download %s is still running", id)
+	}
+
+	record, err := m.repo.GetDownload(ctx, id)
+	if err != nil {
+		return err
+	}
+	if record == nil {
+		return fmt.Errorf("download %s not found", id)
+	}
+	if record.Status != constant.DownloadStatusCompleted {
+		return fmt.Errorf("download %s has no completed file", id)
+	}
+	if err := m.fileManager.Remove(record.FileName, record.DestinationPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("delete downloaded file %s: %w", record.FileName, err)
+	}
+
+	persistCtx := context.WithoutCancel(ctx)
+	if err := m.repo.DeleteHistory(persistCtx, id); err != nil {
+		return err
+	}
+	m.producer.Delete(id)
 	return nil
 }
 
@@ -166,11 +313,12 @@ func (m *DownloadManager) launch(ctx context.Context, runtime *runningDownload) 
 			m.mu.Unlock()
 		}()
 
-		m.execute(ctx, runtime.record)
+		m.execute(ctx, runtime)
 	}()
 }
 
-func (m *DownloadManager) execute(ctx context.Context, record *dao.Download) {
+func (m *DownloadManager) execute(ctx context.Context, runtime *runningDownload) {
+	record := runtime.record
 	if record.Status != constant.DownloadStatusQueued &&
 		record.Status != constant.DownloadStatusPaused {
 		log.Printf("download %s cannot execute from status %s", record.ID, record.Status)
@@ -195,12 +343,21 @@ func (m *DownloadManager) execute(ctx context.Context, record *dao.Download) {
 	err := m.run(ctx, record, initialStart)
 	switch {
 	case errors.Is(err, context.Canceled):
-		log.Print("context cancelled")
-		record.Status = constant.DownloadStatusPaused
-		record.LastError = ""
+		m.mu.RLock()
+		reason := runtime.reason
+		m.mu.RUnlock()
+		if reason == cancelReasonCancel {
+			record.Status = constant.DownloadStatusCancelled
+			record.LastError = ""
+			m.cleanupRecord(record)
+		} else {
+			record.Status = constant.DownloadStatusPaused
+			record.LastError = ""
+		}
 	case err != nil:
 		record.Status = constant.DownloadStatusFailed
 		record.LastError = err.Error()
+		m.cleanupRecord(record)
 	default:
 		record.Status = constant.DownloadStatusCompleted
 		record.CompletedAt = dao.NewNullUnixMilliTimeNow()
@@ -216,6 +373,16 @@ func (m *DownloadManager) execute(ctx context.Context, record *dao.Download) {
 
 	if err := m.repo.UpdateHistory(persistCtx, record); err != nil {
 		log.Printf("update download history: %v", err)
+	}
+}
+
+func (m *DownloadManager) cleanupRecord(record *dao.Download) {
+	if record.TempPath != "" {
+		if err := m.fileManager.Remove(record.TempPath, record.DestinationPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("remove temporary file for download %s: %v", record.ID, err)
+		}
+		record.TempPath = ""
+		record.DownloadedBytes = 0
 	}
 }
 

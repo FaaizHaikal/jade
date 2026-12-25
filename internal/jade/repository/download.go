@@ -17,8 +17,10 @@ type DownloadRepository interface {
 	GetDownload(ctx context.Context, id string) (*dao.Download, error)
 	InsertHistory(ctx context.Context, d *dao.Download) error
 	UpdateHistory(ctx context.Context, d *dao.Download) error
+	DeleteHistory(ctx context.Context, id string) error
 	InsertSegment(ctx context.Context, segments []*dao.DownloadSegment) error
 	UpdateSegment(ctx context.Context, seg *dao.DownloadSegment) error
+	DeleteSegments(ctx context.Context, downloadId string) error
 	GetDownloadSegments(ctx context.Context, downloadId string) ([]*dao.DownloadSegment, error)
 }
 
@@ -127,6 +129,17 @@ func (r *downloadRepository) UpdateHistory(ctx context.Context, d *dao.Download)
 	return nil
 }
 
+func (r *downloadRepository) DeleteHistory(ctx context.Context, id string) error {
+	res, err := r.db.ExecContext(ctx, `DELETE FROM downloads WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("delete download history %s: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("delete download history: no row with id %s", id)
+	}
+	return nil
+}
+
 func (r *downloadRepository) InsertSegment(ctx context.Context, segments []*dao.DownloadSegment) error {
 	if len(segments) == 0 {
 		return nil
@@ -176,6 +189,13 @@ func (r *downloadRepository) UpdateSegment(ctx context.Context, seg *dao.Downloa
 		seg.CompletedAt, seg.DownloadID, seg.Index,
 	); err != nil {
 		return fmt.Errorf("update segment %s/%d: %w", seg.DownloadID, seg.Index, err)
+	}
+	return nil
+}
+
+func (r *downloadRepository) DeleteSegments(ctx context.Context, downloadId string) error {
+	if _, err := r.db.ExecContext(ctx, `DELETE FROM download_segments WHERE download_id = ?`, downloadId); err != nil {
+		return fmt.Errorf("delete download segments %s: %w", downloadId, err)
 	}
 	return nil
 }

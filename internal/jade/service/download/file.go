@@ -68,6 +68,9 @@ func (f *LocalFileManager) Sync(file *os.File) error {
 }
 
 func (f *LocalFileManager) Remove(fileName, directory string) error {
+	if filepath.IsAbs(fileName) {
+		return os.Remove(fileName)
+	}
 	directory, err := resolvePath(directory)
 	if err != nil {
 		return err

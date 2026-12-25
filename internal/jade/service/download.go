@@ -152,6 +152,22 @@ func (s *DownloadService) ResumeDownload(ctx context.Context, id string) error {
 	return s.downloadManager.Resume(ctx, id)
 }
 
+func (s *DownloadService) CancelDownload(ctx context.Context, id string) error {
+	return s.downloadManager.Cancel(ctx, id)
+}
+
+func (s *DownloadService) RetryDownload(ctx context.Context, id string) error {
+	return s.downloadManager.Retry(ctx, id)
+}
+
+func (s *DownloadService) RemoveDownloadHistory(ctx context.Context, id string) error {
+	return s.downloadManager.RemoveHistory(ctx, id)
+}
+
+func (s *DownloadService) DeleteDownload(ctx context.Context, id string) error {
+	return s.downloadManager.DeleteFileAndHistory(ctx, id)
+}
+
 func composeDownload(record *dao.Download) response.Download {
 	return response.Download{
 		ID:              record.ID,

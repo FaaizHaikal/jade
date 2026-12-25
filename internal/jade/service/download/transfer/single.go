@@ -17,7 +17,6 @@ var _ download.TransferStrategy = (*SingleTransfer)(nil)
 type SingleTransfer struct {
 	client      *http.Client
 	repo        repository.DownloadRepository
-	pw          download.ProgressWriter
 	fileManager download.FileManager
 }
 
@@ -37,7 +36,6 @@ func (t *SingleTransfer) Execute(ctx context.Context, req download.TransferReque
 
 	req.Record.TempPath = file.Name()
 	if err := t.repo.UpdateHistory(ctx, req.Record); err != nil {
-		_ = os.Remove(file.Name())
 		return fmt.Errorf("update temporary path: %w", err)
 	}
 
@@ -46,11 +44,9 @@ func (t *SingleTransfer) Execute(ctx context.Context, req download.TransferReque
 
 	_, err = io.Copy(pw, resp.Body)
 	if err != nil {
-		_ = os.Remove(file.Name())
 		return fmt.Errorf("copy response body: %w", err)
 	}
 	if err := file.Sync(); err != nil {
-		_ = os.Remove(file.Name())
 		return fmt.Errorf("sync: %w", err)
 	}
 	return nil

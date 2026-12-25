@@ -22,7 +22,6 @@ var _ download.TransferStrategy = (*SegmentedTransfer)(nil)
 type SegmentedTransfer struct {
 	client         *http.Client
 	repo           repository.DownloadRepository
-	pw             download.ProgressWriter
 	settingManager setting.Reader
 	fileManager    download.FileManager
 }
@@ -53,11 +52,9 @@ func (t *SegmentedTransfer) Execute(ctx context.Context, req download.TransferRe
 	if newFile {
 		record.TempPath = file.Name()
 		if err := t.repo.UpdateHistory(ctx, record); err != nil {
-			_ = os.Remove(file.Name())
 			return err
 		}
 		if err := file.Truncate(record.TotalBytes); err != nil {
-			_ = os.Remove(file.Name())
 			return fmt.Errorf("truncate file: %w", err)
 		}
 	}

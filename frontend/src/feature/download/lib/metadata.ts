@@ -38,6 +38,11 @@ export function buildMetadata(
       doneSize();
       break;
 
+    case DownloadStatus.DownloadStatusCancelled:
+      metadata.push({ text: "Cancelled" });
+      if (download.totalBytes > 0) metadata.push({ text: total });
+      break;
+
     case DownloadStatus.DownloadStatusCompleted:
       if (download.totalBytes > 0) metadata.push({ text: total });
       if (download.completedAt)
@@ -46,6 +51,7 @@ export function buildMetadata(
 
     case DownloadStatus.DownloadStatusFailed:
       metadata.push({ text: "Failed" });
+      if (download.totalBytes > 0) metadata.push({ text: total });
       if (download.lastError) metadata.push({ text: download.lastError });
       break;
   }

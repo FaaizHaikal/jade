@@ -13,9 +13,11 @@ import {
   Trash2,
 } from "lucide-react";
 import { DownloadService } from "../../../../bindings/jade/internal/jade/service";
+import ConfirmationDialog from "../../../shared/components/ConfirmationDialog";
 
 type DownloadActionsProps = {
   id: string;
+  url: string;
   status: DownloadStatus;
   onChanged?: () => void;
 };
@@ -30,9 +32,11 @@ type MenuItem =
     }
   | { type: "separator" };
 
-function DownloadActions({ id, status, onChanged }: DownloadActionsProps) {
+function DownloadActions({ id, url, status, onChanged }: DownloadActionsProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-    const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -53,10 +57,10 @@ function DownloadActions({ id, status, onChanged }: DownloadActionsProps) {
     };
   }, [menuOpen]);
 
-const closeAnd = (fn?: () => void) => () => {
-  setMenuOpen(false);
-  fn?.();
-};
+  const closeAnd = (fn?: () => void) => () => {
+    setMenuOpen(false);
+    fn?.();
+  };
 
   const isActive = status === DownloadStatus.DownloadStatusDownloading;
   const isPaused = status === DownloadStatus.DownloadStatusPaused;
@@ -80,6 +84,23 @@ const closeAnd = (fn?: () => void) => () => {
 
   const handlePause = () => run(() => DownloadService.PauseDownload(id));
   const handleResume = () => run(() => DownloadService.ResumeDownload(id));
+  const handleCancel = () => run(async () => {
+    await DownloadService.CancelDownload(id);
+    setCancelOpen(false);
+  });
+  const handleRetry = () => run(() => DownloadService.RetryDownload(id));
+  const handleRemoveHistory = () => run(() => DownloadService.RemoveDownloadHistory(id));
+  const handleDelete = () => run(async () => {
+    await DownloadService.DeleteDownload(id);
+    setDeleteOpen(false);
+  });
+  const handleCopyUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
   // Build the overflow menu based on status
   const menuItems: MenuItem[] = [];
@@ -87,24 +108,18 @@ const closeAnd = (fn?: () => void) => () => {
     type: "action",
     label: "Copy URL",
     icon: <Copy size={14} />,
-    // onClick: handleCopyUrl,
+    onClick: handleCopyUrl,
   };
   const sep: MenuItem = { type: "separator" };
   const removeHistory: MenuItem = {
     type: "action",
     label: "Remove from history",
     icon: <Trash size={14} />,
-    // onClick: () => onRemove?.(item.id),
+    onClick: handleRemoveHistory,
   };
 
   if (isDone) {
     menuItems.push(
-      {
-        type: "action",
-        label: "Download again",
-        icon: <RotateCw size={14} />,
-        // onClick: () => onRetry?.(item.id),
-      },
       sep,
       copyUrl,
       sep,
@@ -113,7 +128,7 @@ const closeAnd = (fn?: () => void) => () => {
         type: "action",
         label: "Delete file…",
         icon: <Trash2 size={14} />,
-        // onClick: handleDeleteFile,
+        onClick: () => setDeleteOpen(true),
         danger: true,
       },
     );
@@ -153,7 +168,7 @@ const closeAnd = (fn?: () => void) => () => {
           className="dl-icon-btn dl-icon-btn--danger"
           title="Cancel"
           aria-label="Cancel"
-          // onClick={() => onCancel?.(item.id)}
+          onClick={() => setCancelOpen(true)}
         >
           <X size={14} />
         </button>
@@ -185,7 +200,7 @@ const closeAnd = (fn?: () => void) => () => {
           className="dl-icon-btn"
           title="Retry"
           aria-label="Retry"
-          // onClick={() => onRetry?.(item.id)}
+          onClick={handleRetry}
         >
           <RotateCw size={14} />
         </button>
@@ -196,7 +211,7 @@ const closeAnd = (fn?: () => void) => () => {
           className="dl-icon-btn"
           title="Download again"
           aria-label="Download again"
-          // onClick={() => onRetry?.(item.id)}
+          onClick={handleRetry}
         >
           <RotateCw size={14} />
         </button>
@@ -234,6 +249,26 @@ const closeAnd = (fn?: () => void) => () => {
           </div>
         )}
       </div>
+      <ConfirmationDialog
+        open={cancelOpen}
+        title="Cancel download?"
+        description="The partially downloaded file and download progress will be removed."
+        confirmLabel="Cancel download"
+        danger
+        busy={busy}
+        onConfirm={handleCancel}
+        onClose={() => setCancelOpen(false)}
+      />
+      <ConfirmationDialog
+        open={deleteOpen}
+        title="Delete downloaded file?"
+        description="This deletes the file and removes it from download history."
+        confirmLabel="Delete"
+        danger
+        busy={busy}
+        onConfirm={handleDelete}
+        onClose={() => setDeleteOpen(false)}
+      />
     </div>
   );
 }
