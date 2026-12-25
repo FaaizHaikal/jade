@@ -78,7 +78,7 @@ func (p *ActiveDownloadProducer) ShouldEmit() bool {
 }
 
 func (p *ActiveDownloadProducer) Interval() time.Duration {
-	return 100 * time.Millisecond
+	return 500 * time.Millisecond
 }
 
 // Register payload will overwrite existing

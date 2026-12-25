@@ -1,0 +1,257 @@
+package download
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"jade/internal/constant"
+	"jade/internal/jade/dao"
+	"jade/internal/jade/dto/message"
+	"jade/internal/jade/repository"
+	"jade/internal/jade/service/event/producer"
+	"log"
+	"net/http"
+	"sync"
+)
+
+type runningDownload struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+	record *dao.Download
+}
+
+type DownloadManager struct {
+	mu      sync.RWMutex
+	running map[string]*runningDownload
+
+	client      *http.Client
+	repo        repository.DownloadRepository
+	producer    *producer.ActiveDownloadProducer
+	single      TransferStrategy
+	segmented   TransferStrategy
+	fileManager FileManager
+}
+
+func NewDownloadManager(
+	client *http.Client,
+	repo repository.DownloadRepository,
+	activeProducer *producer.ActiveDownloadProducer,
+	fileManager FileManager,
+	single TransferStrategy,
+	segmented TransferStrategy,
+) *DownloadManager {
+	return &DownloadManager{
+		running:     make(map[string]*runningDownload),
+		client:      client,
+		repo:        repo,
+		producer:    activeProducer,
+		fileManager: fileManager,
+		single:      single,
+		segmented:   segmented,
+	}
+}
+
+func (m *DownloadManager) Start(ctx context.Context, record *dao.Download) {
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	runtime := &runningDownload{
+		cancel: cancel,
+		done:   make(chan struct{}),
+		record: record,
+	}
+
+	m.mu.Lock()
+	m.running[record.ID] = runtime
+	m.mu.Unlock()
+
+	go func() {
+		defer close(runtime.done)
+		defer cancel()
+		defer func() {
+			m.mu.Lock()
+			delete(m.running, record.ID)
+			m.mu.Unlock()
+		}()
+
+		m.execute(ctx, record)
+	}()
+}
+
+func (m *DownloadManager) Pause(ctx context.Context, id string) error {
+	m.mu.RLock()
+	runtime, exists := m.running[id]
+	m.mu.RUnlock()
+	if !exists {
+		return fmt.Errorf("download %s is not running", id)
+	}
+
+	runtime.cancel()
+	<-runtime.done
+	return nil
+}
+
+func (m *DownloadManager) Resume(ctx context.Context, id string) error {
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+
+	m.mu.RLock()
+	runtime, exists := m.running[id]
+	if !exists {
+		cancel()
+		return fmt.Errorf("download %s is not running", id)
+	}
+	m.mu.RUnlock()
+
+	go func() {
+		defer close(runtime.done)
+		defer cancel()
+		defer func() {
+			m.mu.Lock()
+			delete(m.running, id)
+			m.mu.Unlock()
+		}()
+
+		m.execute(ctx, runtime.record)
+	}()
+
+	return nil
+}
+
+func (m *DownloadManager) execute(ctx context.Context, record *dao.Download) {
+	record.Status = constant.DownloadStatusDownloading
+	persistCtx := context.WithoutCancel(ctx)
+	if err := m.repo.UpdateHistory(persistCtx, record); err != nil {
+		log.Printf("update download status: %v", err)
+		return
+	}
+
+	m.producer.Register(message.ActiveDownload{
+		ID:              record.ID,
+		Status:          record.Status,
+		TotalBytes:      record.TotalBytes,
+		DownloadedBytes: record.DownloadedBytes,
+	})
+
+	err := m.run(ctx, record)
+	switch {
+	case errors.Is(err, context.Canceled):
+		log.Print("context cancelled")
+		record.Status = constant.DownloadStatusPaused
+		record.LastError = ""
+	case err != nil:
+		record.Status = constant.DownloadStatusFailed
+		record.LastError = err.Error()
+	default:
+		record.Status = constant.DownloadStatusCompleted
+		record.CompletedAt = dao.NewNullUnixMilliTimeNow()
+	}
+
+	m.producer.Register(message.ActiveDownload{
+		ID:              record.ID,
+		Status:          record.Status,
+		DownloadedBytes: record.DownloadedBytes,
+		TotalBytes:      record.TotalBytes,
+	})
+	m.producer.Delete(record.ID)
+
+	if err := m.repo.UpdateHistory(persistCtx, record); err != nil {
+		log.Printf("update download history: %v", err)
+	}
+}
+
+func (m *DownloadManager) run(ctx context.Context, record *dao.Download) error {
+	parsedURL, err := ParseURL(record.URL)
+	if err != nil {
+		return err
+	}
+
+	resp, err := m.probe(ctx, parsedURL.String())
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	var totalBytes int64
+	switch resp.StatusCode {
+	case http.StatusPartialContent:
+		totalBytes, err = ParseContentRange(resp.Header.Get(constant.HeaderContentRange))
+		if err != nil {
+			resp.Body.Close()
+			return fmt.Errorf("parse content range: %w", err)
+		}
+	case http.StatusOK:
+		totalBytes = resp.ContentLength
+		if totalBytes < 0 {
+			totalBytes = 0
+		}
+	}
+
+	record.TotalBytes = totalBytes
+	record.ContentType = resp.Header.Get(constant.HeaderContentType)
+	record.ETag = resp.Header.Get(constant.HeaderEtag)
+	record.SupportsRanges = resp.StatusCode == http.StatusPartialContent
+	if record.FileName == "" {
+		record.FileName, err = ResolveFileName(resp, parsedURL, "download", record.DestinationPath)
+		if err != nil {
+			resp.Body.Close()
+			return err
+		}
+	} else {
+		record.FileName, err = ResolveAvailableFileName(record.FileName, record.DestinationPath)
+		if err != nil {
+			resp.Body.Close()
+			return err
+		}
+	}
+
+	m.producer.Register(message.ActiveDownload{
+		ID:              record.ID,
+		Status:          record.Status,
+		DownloadedBytes: record.DownloadedBytes,
+		TotalBytes:      record.TotalBytes,
+	})
+	if err := m.repo.UpdateHistory(ctx, record); err != nil {
+		resp.Body.Close()
+		return fmt.Errorf("failed to update history: %w", err)
+	}
+
+	req := TransferRequest{
+		Record:        record,
+		ProbeResponse: resp,
+		OnProgress: func(n int64) {
+			record.DownloadedBytes += n
+			m.producer.AddDownloadedBytes(record.ID, n)
+		},
+	}
+
+	var strategy TransferStrategy
+	switch resp.StatusCode {
+	case http.StatusPartialContent:
+		strategy = m.segmented
+	case http.StatusOK:
+		strategy = m.single
+	default:
+		resp.Body.Close()
+		return fmt.Errorf("probe server unexpected status code: %d", resp.StatusCode)
+	}
+
+	return strategy.Execute(ctx, req)
+}
+
+func (m *DownloadManager) probe(ctx context.Context, url string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("create probe server request: %w", err)
+	}
+	req.Header.Set(constant.HeaderRange, "bytes=0-0")
+	req.Header.Set(constant.HeaderAcceptEncoding, "identity")
+
+	resp, err := m.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("probe server: %w", err)
+	}
+	return resp, nil
+}
+
+func (m *DownloadManager) init(ctx context.Context) error {
+
+	return nil
+}

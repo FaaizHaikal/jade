@@ -2,6 +2,7 @@ package download
 
 import (
 	"fmt"
+	"jade/internal/apperr"
 	"jade/internal/constant"
 	"mime"
 	"net/http"
@@ -12,14 +13,91 @@ import (
 	"strings"
 )
 
-func CreateFile(fileName, directory string) (*os.File, error) {
-	dir, err := resolveDownloadPath(directory)
+type FileManager interface {
+	Create(fileName, directory string) (*os.File, error)
+	Open(fileName, directory string) (*os.File, error)
+	Sync(file *os.File) error
+	Remove(fileName, directory string) error
+}
+
+var _ FileManager = (*LocalFileManager)(nil)
+
+type LocalFileManager struct{}
+
+func (f *LocalFileManager) Create(fileName, directory string) (*os.File, error) {
+	dir, err := resolvePath(directory)
 	if err != nil {
 		return nil, fmt.Errorf("resolve download path: %w", err)
 	}
 
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return nil, fmt.Errorf("create directory: %w", err)
+	}
+
+	fullPath := filepath.Join(dir, fileName)
+	file, err := os.OpenFile(fullPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	if err == nil {
+		return file, nil
+	}
+	if os.IsExist(err) {
+		return nil, apperr.New(
+			apperr.CodeFileAlreadyExists,
+			fmt.Sprintf("file already exists: %s", fileName),
+		)
+	}
+	return nil, fmt.Errorf("create file %s: %w", fileName, err)
+}
+
+func (f *LocalFileManager) Open(fileName, directory string) (*os.File, error) {
+	directory, err := resolvePath(directory)
+	if err != nil {
+		return nil, err
+	}
+
+	fullPath := filepath.Join(directory, fileName)
+	file, err := os.OpenFile(fullPath, os.O_RDWR|os.O_CREATE, 0644)
+	if err != nil {
+		return nil, err
+	}
+
+	return file, nil
+}
+
+func (f *LocalFileManager) Sync(file *os.File) error {
+	return file.Sync()
+}
+
+func (f *LocalFileManager) Remove(fileName, directory string) error {
+	directory, err := resolvePath(directory)
+	if err != nil {
+		return err
+	}
+
+	fullPath := filepath.Join(directory, fileName)
+	return os.Remove(fullPath)
+}
+
+func ResolveFileName(resp *http.Response, parsedURL *url.URL, defaultName, directory string) (string, error) {
+	if resp != nil {
+		disposition := resp.Header.Get(constant.HeaderContentDisposition)
+		if fileName := fileNameFromDisposition(disposition); fileName != "" {
+			return ResolveAvailableFileName(sanitizeFilename(fileName), directory)
+		}
+	}
+
+	if parsedURL != nil {
+		if base := path.Base(parsedURL.Path); base != "." && base != "/" && base != "" {
+			return ResolveAvailableFileName(sanitizeFilename(base), directory)
+		}
+	}
+
+	return ResolveAvailableFileName(defaultName, directory)
+}
+
+func ResolveAvailableFileName(fileName, directory string) (string, error) {
+	dir, err := resolvePath(directory)
+	if err != nil {
+		return "", fmt.Errorf("resolve download path: %w", err)
 	}
 
 	ext := filepath.Ext(fileName)
@@ -31,36 +109,17 @@ func CreateFile(fileName, directory string) (*os.File, error) {
 			candidate = fmt.Sprintf("%s (%d)%s", name, i, ext)
 		}
 
-		fullPath := filepath.Join(dir, candidate)
-		file, err := os.OpenFile(fullPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
-		if err == nil {
-			return file, nil
+		_, err := os.Lstat(filepath.Join(dir, candidate))
+		if os.IsNotExist(err) {
+			return candidate, nil
 		}
-
-		if !os.IsExist(err) {
-			return nil, fmt.Errorf("create file %s: %w", candidate, err)
+		if err != nil {
+			return "", fmt.Errorf("resolve file name %s: %w", candidate, err)
 		}
 	}
 }
 
-func ResolveFileName(resp *http.Response, parsedURL *url.URL, defaultName string) string {
-	if resp != nil {
-		disposition := resp.Header.Get(constant.HeaderContentDisposition)
-		if fileName := fileNameFromDisposition(disposition); fileName != "" {
-			return sanitizeFilename(fileName)
-		}
-	}
-
-	if parsedURL != nil {
-		if base := path.Base(parsedURL.Path); base != "." && base != "/" && base != "" {
-			return sanitizeFilename(base)
-		}
-	}
-
-	return defaultName
-}
-
-func resolveDownloadPath(path string) (string, error) {
+func resolvePath(path string) (string, error) {
 	if path == "~" || strings.HasPrefix(path, "~/") {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -125,4 +184,40 @@ func sanitizeFilename(filename string) string {
 	}
 
 	return filename
+}
+
+func DetectCategory(filename string) constant.DownloadCategory {
+	ext := strings.ToLower(filepath.Ext(filename))
+
+	switch ext {
+	case ".pdf", ".doc", ".docx", ".odt", ".rtf", ".txt", ".md", ".tex",
+		".xls", ".xlsx", ".ods", ".csv",
+		".ppt", ".pptx", ".odp",
+		".epub", ".mobi":
+		return constant.DownloadCategoryDocument
+
+	case ".mp3", ".wav", ".flac", ".aac", ".ogg", ".oga", ".m4a",
+		".wma", ".opus", ".aiff", ".aif", ".alac":
+		return constant.DownloadCategoryAudio
+
+	case ".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".bmp",
+		".tif", ".tiff", ".ico", ".heic", ".heif", ".avif":
+		return constant.DownloadCategoryImage
+
+	case ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm",
+		".m4v", ".mpg", ".mpeg", ".3gp", ".ts":
+		return constant.DownloadCategoryVideo
+
+	case ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".zst",
+		".tgz", ".tbz2", ".iso":
+		return constant.DownloadCategoryArchive
+
+	case ".exe", ".msi", ".dmg", ".pkg", ".deb", ".rpm", ".apk",
+		".appimage", ".flatpak", ".snap", ".bat", ".sh", ".ps1",
+		".bin", ".run":
+		return constant.DownloadCategoryProgram
+
+	default:
+		return constant.DownloadCategoryGeneral
+	}
 }

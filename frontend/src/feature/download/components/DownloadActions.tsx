@@ -12,10 +12,12 @@ import {
   Trash,
   Trash2,
 } from "lucide-react";
+import { DownloadService } from "../../../../bindings/jade/internal/jade/service";
 
 type DownloadActionsProps = {
   id: string;
   status: DownloadStatus;
+  onChanged?: () => void;
 };
 
 type MenuItem =
@@ -28,8 +30,9 @@ type MenuItem =
     }
   | { type: "separator" };
 
-function DownloadActions({ id, status }: DownloadActionsProps) {
+function DownloadActions({ id, status, onChanged }: DownloadActionsProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+    const [busy, setBusy] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -50,10 +53,10 @@ function DownloadActions({ id, status }: DownloadActionsProps) {
     };
   }, [menuOpen]);
 
-  // const closeAnd = (fn: () => void) => () => {
-  //   setMenuOpen(false);
-  //   fn();
-  // };
+const closeAnd = (fn?: () => void) => () => {
+  setMenuOpen(false);
+  fn?.();
+};
 
   const isActive = status === DownloadStatus.DownloadStatusDownloading;
   const isPaused = status === DownloadStatus.DownloadStatusPaused;
@@ -61,6 +64,22 @@ function DownloadActions({ id, status }: DownloadActionsProps) {
   const isFailed = status === DownloadStatus.DownloadStatusFailed;
   const isCancelled = status === DownloadStatus.DownloadStatusCancelled;
   const isQueued = status === DownloadStatus.DownloadStatusQueued;
+
+  async function run(fn: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fn();
+      onChanged?.();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const handlePause = () => run(() => DownloadService.PauseDownload(id));
+  const handleResume = () => run(() => DownloadService.ResumeDownload(id));
 
   // Build the overflow menu based on status
   const menuItems: MenuItem[] = [];
@@ -112,7 +131,7 @@ function DownloadActions({ id, status }: DownloadActionsProps) {
           className="dl-icon-btn"
           title="Pause"
           aria-label="Pause"
-          // onClick={() => onPause?.(item.id)}
+          onClick={() => handlePause()}
         >
           <Pause size={14} />
         </button>
@@ -123,7 +142,7 @@ function DownloadActions({ id, status }: DownloadActionsProps) {
           className="dl-icon-btn"
           title="Resume"
           aria-label="Resume"
-          // onClick={() => onResume?.(item.id)}
+          onClick={() => handleResume()}
         >
           <Play size={14} />
         </button>
@@ -205,7 +224,7 @@ function DownloadActions({ id, status }: DownloadActionsProps) {
                   key={i}
                   className={`dl-menu-item${mi.danger ? " dl-menu-item--danger" : ""}`}
                   role="menuitem"
-                  // onClick={closeAnd(mi.onClick)}
+                  onClick={closeAnd(mi.onClick)}
                 >
                   <span className="dl-menu-icon">{mi.icon}</span>
                   <span>{mi.label}</span>

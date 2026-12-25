@@ -10,7 +10,7 @@ import (
 	"jade/internal/jade/service"
 	"jade/internal/jade/service/event"
 	"jade/internal/jade/service/event/producer"
-	"jade/internal/jade/service/state"
+	"jade/internal/jade/service/setting"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -52,7 +52,7 @@ func NewApp(ctx context.Context, migrations embed.FS, wails *application.App) (*
 	}
 
 	// load saved settings
-	setting, err := settingRepo.GetSettings(ctx)
+	savedSetting, err := settingRepo.GetSettings(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get app settings: %w", err)
 	}
@@ -64,11 +64,11 @@ func NewApp(ctx context.Context, migrations embed.FS, wails *application.App) (*
 
 	eventManager.Register(activeDownloadProducer)
 
-	state := state.NewAppState(setting)
+	settingManager := setting.NewSettingManager(*savedSetting)
 
-	settingService := service.NewSettingService(state, settingRepo)
-	downloadService, err := service.NewDownloadService(state, downloadRepo, activeDownloadProducer)
-	dialogService := service.NewDialogService(state)
+	settingService := service.NewSettingService(settingManager, settingRepo)
+	downloadService, err := service.NewDownloadService(settingManager, downloadRepo, activeDownloadProducer)
+	dialogService := service.NewDialogService(settingManager, wails)
 
 	app := &App{
 		wails:           wails,

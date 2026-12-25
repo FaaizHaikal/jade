@@ -17,6 +17,7 @@ type DownloadRepository interface {
 	UpdateHistory(ctx context.Context, d *dao.Download) error
 	InsertSegment(ctx context.Context, segments []*dao.DownloadSegment) error
 	UpdateSegment(ctx context.Context, seg *dao.DownloadSegment) error
+	GetDownloadSegments(ctx context.Context, downloadId string) ([]*dao.DownloadSegment, error)
 }
 
 var _ DownloadRepository = (*downloadRepository)(nil)
@@ -148,6 +149,19 @@ func (r *downloadRepository) UpdateSegment(ctx context.Context, seg *dao.Downloa
 		return fmt.Errorf("update segment %s/%d: %w", seg.DownloadID, seg.Index, err)
 	}
 	return nil
+}
+
+func (r *downloadRepository) GetDownloadSegments(ctx context.Context, downloadId string) ([]*dao.DownloadSegment, error) {
+	query := `
+		SELECT * FROM download_segments
+		WHERE download_id = ?
+	`
+	segments := make([]*dao.DownloadSegment, 0)
+	if err := r.db.SelectContext(ctx, &segments, query, downloadId); err != nil {
+		return nil, fmt.Errorf("failed to query get download segments: %w", err)
+	}
+
+	return segments, nil
 }
 
 func parseListFilter(req *request.ListQuery) (string, []any) {

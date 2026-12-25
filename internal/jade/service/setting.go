@@ -2,17 +2,17 @@ package service
 
 import (
 	"jade/internal/jade/repository"
-	"jade/internal/jade/service/state"
+	"jade/internal/jade/service/setting"
 )
 
 type SettingService struct {
-	state *state.State
-	repo  repository.SettingRepository
+	settingManager *setting.SettingManager
+	repo           repository.SettingRepository
 }
 
-func NewSettingService(state *state.State, repo repository.SettingRepository) *SettingService {
+func NewSettingService(settingManager *setting.SettingManager, repo repository.SettingRepository) *SettingService {
 	return &SettingService{
-		state: state,
-		repo:  repo,
+		settingManager: settingManager,
+		repo:           repo,
 	}
 }

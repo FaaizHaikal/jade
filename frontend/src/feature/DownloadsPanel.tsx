@@ -35,7 +35,7 @@ function DownloadsPanel() {
         </div>
       )}
 
-      <DownloadList items={items} isLoading={isLoading} />
+      <DownloadList items={items} isLoading={isLoading} onChanged={refresh}/>
 
       <DownloadPagination
         page={listQuery.Page}

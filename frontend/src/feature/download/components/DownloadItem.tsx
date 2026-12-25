@@ -7,9 +7,10 @@ import { DownloadCategoryIcon } from "./DownloadCategoryIcon";
 
 type DownloadItemProps = {
   item: Download;
+  onChanged?: () => void;
 };
 
-function DownloadItem({ item }: DownloadItemProps) {
+function DownloadItem({ item, onChanged }: DownloadItemProps) {
   const progress =
     item.totalBytes > 0
       ? Math.min(item.downloadedBytes / item.totalBytes, 1)
@@ -41,7 +42,7 @@ function DownloadItem({ item }: DownloadItemProps) {
             </div>
           </div>
         </div>
-        <DownloadActions id={item.id} status={item.status} />
+        <DownloadActions id={item.id} status={item.status} onChanged={onChanged} />
       </div>
       {isDownloading && (
         <div
