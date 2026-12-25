@@ -25,7 +25,7 @@ var _ FileManager = (*LocalFileManager)(nil)
 type LocalFileManager struct{}
 
 func (f *LocalFileManager) Create(fileName, directory string) (*os.File, error) {
-	dir, err := resolvePath(directory)
+	dir, err := ResolvePath(directory)
 	if err != nil {
 		return nil, fmt.Errorf("resolve download path: %w", err)
 	}
@@ -49,7 +49,7 @@ func (f *LocalFileManager) Create(fileName, directory string) (*os.File, error) 
 }
 
 func (f *LocalFileManager) Open(fileName, directory string) (*os.File, error) {
-	directory, err := resolvePath(directory)
+	directory, err := ResolvePath(directory)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +71,7 @@ func (f *LocalFileManager) Remove(fileName, directory string) error {
 	if filepath.IsAbs(fileName) {
 		return os.Remove(fileName)
 	}
-	directory, err := resolvePath(directory)
+	directory, err := ResolvePath(directory)
 	if err != nil {
 		return err
 	}
@@ -98,7 +98,7 @@ func ResolveFileName(resp *http.Response, parsedURL *url.URL, defaultName, direc
 }
 
 func ResolveAvailableFileName(fileName, directory string) (string, error) {
-	dir, err := resolvePath(directory)
+	dir, err := ResolvePath(directory)
 	if err != nil {
 		return "", fmt.Errorf("resolve download path: %w", err)
 	}
@@ -122,7 +122,7 @@ func ResolveAvailableFileName(fileName, directory string) (string, error) {
 	}
 }
 
-func resolvePath(path string) (string, error) {
+func ResolvePath(path string) (string, error) {
 	if path == "~" || strings.HasPrefix(path, "~/") {
 		home, err := os.UserHomeDir()
 		if err != nil {

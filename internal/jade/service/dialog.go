@@ -1,21 +1,32 @@
 package service
 
 import (
+	"context"
 	"fmt"
+	"jade/internal/jade/repository"
+	downloadpkg "jade/internal/jade/service/download"
 	"jade/internal/jade/service/setting"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type DialogService struct {
 	settingManager setting.Reader
-	wails          *application.App
+
+	downloadRepo repository.DownloadRepository
+	wails        *application.App
 }
 
-func NewDialogService(settingManager setting.Reader, wails *application.App) *DialogService {
+func NewDialogService(
+	settingManager setting.Reader,
+	wails *application.App,
+	downloadRepo repository.DownloadRepository,
+) *DialogService {
 	return &DialogService{
 		settingManager: settingManager,
 		wails:          wails,
+		downloadRepo:   downloadRepo,
 	}
 }
 
@@ -31,4 +42,34 @@ func (s *DialogService) SelectDirectory() (string, error) {
 		return "", fmt.Errorf("failed to select directory: %w", err)
 	}
 	return path, nil
+}
+
+func (s *DialogService) OpenDirectory(ctx context.Context, downloadId string) error {
+	record, err := s.downloadRepo.GetDownload(ctx, downloadId)
+	if err != nil {
+		return err
+	}
+
+	dir, err := downloadpkg.ResolvePath(record.DestinationPath)
+	if err != nil {
+		return err
+	}
+
+	path := filepath.Join(dir, record.FileName)
+	return s.wails.Env.OpenFileManager(path, false)
+}
+
+func (s *DialogService) OpenFile(ctx context.Context, downloadId string) error {
+	record, err := s.downloadRepo.GetDownload(ctx, downloadId)
+	if err != nil {
+		return err
+	}
+
+	dir, err := downloadpkg.ResolvePath(record.DestinationPath)
+	if err != nil {
+		return err
+	}
+
+	path := filepath.Join(dir, record.FileName)
+	return s.wails.Browser.OpenFile(path)
 }

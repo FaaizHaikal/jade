@@ -12,7 +12,7 @@ import {
   Trash,
   Trash2,
 } from "lucide-react";
-import { DownloadService } from "../../../../bindings/jade/internal/jade/service";
+import { DialogService, DownloadService } from "../../../../bindings/jade/internal/jade/service";
 import ConfirmationDialog from "../../../shared/components/ConfirmationDialog";
 
 type DownloadActionsProps = {
@@ -69,7 +69,7 @@ function DownloadActions({ id, url, status, onChanged }: DownloadActionsProps) {
   const isCancelled = status === DownloadStatus.DownloadStatusCancelled;
   const isQueued = status === DownloadStatus.DownloadStatusQueued;
 
-  async function run(fn: () => Promise<void>) {
+  async function runBusy(fn: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
     try {
@@ -82,25 +82,37 @@ function DownloadActions({ id, url, status, onChanged }: DownloadActionsProps) {
     }
   }
 
-  const handlePause = () => run(() => DownloadService.PauseDownload(id));
-  const handleResume = () => run(() => DownloadService.ResumeDownload(id));
-  const handleCancel = () => run(async () => {
-    await DownloadService.CancelDownload(id);
-    setCancelOpen(false);
-  });
-  const handleRetry = () => run(() => DownloadService.RetryDownload(id));
-  const handleRemoveHistory = () => run(() => DownloadService.RemoveDownloadHistory(id));
-  const handleDelete = () => run(async () => {
-    await DownloadService.DeleteDownload(id);
-    setDeleteOpen(false);
-  });
-  const handleCopyUrl = async () => {
+  async function run(fn: () => Promise<void>) {
+    try {
+      await fn();
+    } catch (e) {
+      console.error(e)
+    }
+  }
+
+    const handleCopyUrl = async () => {
     try {
       await navigator.clipboard.writeText(url);
     } catch (e) {
       console.error(e);
     }
   };
+
+  const handlePause = () => runBusy(() => DownloadService.PauseDownload(id));
+  const handleResume = () => runBusy(() => DownloadService.ResumeDownload(id));
+  const handleCancel = () => runBusy(async () => {
+    await DownloadService.CancelDownload(id);
+    setCancelOpen(false);
+  });
+  const handleRetry = () => runBusy(() => DownloadService.RetryDownload(id));
+  const handleRemoveHistory = () => runBusy(() => DownloadService.RemoveDownloadHistory(id));
+  const handleDelete = () => runBusy(async () => {
+    await DownloadService.DeleteDownload(id);
+    setDeleteOpen(false);
+  });
+
+  const handleOpenFile  = () => run(() => DialogService.OpenFile(id));
+  const handleOpenFolder  = () => run(() => DialogService.OpenDirectory(id));
 
   // Build the overflow menu based on status
   const menuItems: MenuItem[] = [];
@@ -180,7 +192,7 @@ function DownloadActions({ id, url, status, onChanged }: DownloadActionsProps) {
             className="dl-icon-btn"
             title="Open file"
             aria-label="Open file"
-            // onClick={() => onOpen?.(item.id)}
+            onClick={() => handleOpenFile()}
           >
             <ExternalLink size={14} />
           </button>
@@ -188,7 +200,7 @@ function DownloadActions({ id, url, status, onChanged }: DownloadActionsProps) {
             className="dl-icon-btn"
             title="Show in folder"
             aria-label="Show in folder"
-            // onClick={() => onShowInFolder?.(item.id)}
+            onClick={() => handleOpenFolder()}
           >
             <FolderOpen size={14} />
           </button>

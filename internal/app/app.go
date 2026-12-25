@@ -62,7 +62,7 @@ func NewApp(ctx context.Context, migrations embed.FS, wails *application.App) (*
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize download service: %w", err)
 	}
-	dialogService := service.NewDialogService(settingManager, wails)
+	dialogService := service.NewDialogService(settingManager, wails, downloadRepo)
 
 	app := &App{
 		wails:           wails,
