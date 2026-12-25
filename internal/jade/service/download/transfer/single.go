@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"jade/internal/apperr"
+	"jade/internal/jade/dao"
 	"jade/internal/jade/repository"
 	"jade/internal/jade/service/download"
 	"net/http"
@@ -27,7 +29,7 @@ func (t *SingleTransfer) Execute(ctx context.Context, req download.TransferReque
 	resp := req.ProbeResponse
 	defer resp.Body.Close()
 
-	file, err := t.fileManager.Create(req.Record.FileName, req.Record.DestinationPath)
+	file, err := openSingleFile(req.Record, t.fileManager)
 	if err != nil {
 		return err
 	}
@@ -52,4 +54,18 @@ func (t *SingleTransfer) Execute(ctx context.Context, req download.TransferReque
 		return fmt.Errorf("sync: %w", err)
 	}
 	return nil
+}
+
+func openSingleFile(record *dao.Download, fileManager download.FileManager) (*os.File, error) {
+	if record.TempPath != "" {
+		file, err := os.OpenFile(record.TempPath, os.O_WRONLY|os.O_TRUNC, 0644)
+		if os.IsNotExist(err) {
+			return nil, apperr.New(apperr.CodeTempFileMissing, fmt.Sprintf("temporary file missing for download %s", record.ID))
+		}
+		if err == nil {
+			record.DownloadedBytes = 0
+		}
+		return file, err
+	}
+	return fileManager.Create(record.FileName, record.DestinationPath)
 }

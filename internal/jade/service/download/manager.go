@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"jade/internal/apperr"
 	"jade/internal/constant"
 	"jade/internal/jade/dao"
 	"jade/internal/jade/dto/message"
@@ -11,6 +12,7 @@ import (
 	"jade/internal/jade/service/event/producer"
 	"log"
 	"net/http"
+	"os"
 	"sync"
 )
 
@@ -51,6 +53,27 @@ func NewDownloadManager(
 	}
 }
 
+func (m *DownloadManager) Initialize(ctx context.Context) error {
+	downloads, err := m.repo.GetDownloadsByStatus(
+		ctx,
+		constant.DownloadStatusDownloading,
+		constant.DownloadStatusQueued,
+	)
+	if err != nil {
+		return err
+	}
+
+	persistCtx := context.WithoutCancel(ctx)
+	for _, record := range downloads {
+		record.Status = constant.DownloadStatusPaused
+		record.LastError = ""
+		if err := m.repo.UpdateHistory(persistCtx, record); err != nil {
+			return fmt.Errorf("pause download %s during initialization: %w", record.ID, err)
+		}
+	}
+	return nil
+}
+
 func (m *DownloadManager) Start(ctx context.Context, record *dao.Download) {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	runtime := &runningDownload{
@@ -62,18 +85,7 @@ func (m *DownloadManager) Start(ctx context.Context, record *dao.Download) {
 	m.mu.Lock()
 	m.running[record.ID] = runtime
 	m.mu.Unlock()
-
-	go func() {
-		defer close(runtime.done)
-		defer cancel()
-		defer func() {
-			m.mu.Lock()
-			delete(m.running, record.ID)
-			m.mu.Unlock()
-		}()
-
-		m.execute(ctx, record)
-	}()
+	m.launch(ctx, runtime)
 }
 
 func (m *DownloadManager) Pause(ctx context.Context, id string) error {
@@ -90,32 +102,82 @@ func (m *DownloadManager) Pause(ctx context.Context, id string) error {
 }
 
 func (m *DownloadManager) Resume(ctx context.Context, id string) error {
-	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-
 	m.mu.RLock()
-	runtime, exists := m.running[id]
-	if !exists {
-		cancel()
-		return fmt.Errorf("download %s is not running", id)
-	}
+	_, exists := m.running[id]
 	m.mu.RUnlock()
+	if exists {
+		return fmt.Errorf("download %s is already running", id)
+	}
 
+	record, err := m.preflightResume(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	runtime := &runningDownload{
+		cancel: cancel,
+		done:   make(chan struct{}),
+		record: record,
+	}
+
+	m.mu.Lock()
+	if _, exists := m.running[id]; exists {
+		m.mu.Unlock()
+		cancel()
+		return fmt.Errorf("download %s is already running", id)
+	}
+	m.running[id] = runtime
+	m.mu.Unlock()
+	m.launch(runCtx, runtime)
+	return nil
+}
+
+func (m *DownloadManager) preflightResume(ctx context.Context, id string) (*dao.Download, error) {
+	record, err := m.repo.GetDownload(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if record == nil {
+		return nil, fmt.Errorf("download %s not found", id)
+	}
+	if record.Status != constant.DownloadStatusPaused {
+		return nil, fmt.Errorf("download %s cannot be resumed from status %s", id, record.Status)
+	}
+	if record.TempPath == "" {
+		return nil, apperr.New(apperr.CodeTempFileMissing, fmt.Sprintf("temporary file missing for download %s", id))
+	}
+	if _, err := os.Stat(record.TempPath); err != nil {
+		if os.IsNotExist(err) {
+			return nil, apperr.New(apperr.CodeTempFileMissing, fmt.Sprintf("temporary file missing for download %s", id))
+		}
+		return nil, fmt.Errorf("check temporary file for download %s: %w", id, err)
+	}
+	return record, nil
+}
+
+func (m *DownloadManager) launch(ctx context.Context, runtime *runningDownload) {
 	go func() {
 		defer close(runtime.done)
-		defer cancel()
+		defer runtime.cancel()
 		defer func() {
 			m.mu.Lock()
-			delete(m.running, id)
+			delete(m.running, runtime.record.ID)
 			m.mu.Unlock()
 		}()
 
 		m.execute(ctx, runtime.record)
 	}()
-
-	return nil
 }
 
 func (m *DownloadManager) execute(ctx context.Context, record *dao.Download) {
+	if record.Status != constant.DownloadStatusQueued &&
+		record.Status != constant.DownloadStatusPaused {
+		log.Printf("download %s cannot execute from status %s", record.ID, record.Status)
+		return
+	}
+
+	initialStart := record.Status == constant.DownloadStatusQueued
 	record.Status = constant.DownloadStatusDownloading
 	persistCtx := context.WithoutCancel(ctx)
 	if err := m.repo.UpdateHistory(persistCtx, record); err != nil {
@@ -130,7 +192,7 @@ func (m *DownloadManager) execute(ctx context.Context, record *dao.Download) {
 		DownloadedBytes: record.DownloadedBytes,
 	})
 
-	err := m.run(ctx, record)
+	err := m.run(ctx, record, initialStart)
 	switch {
 	case errors.Is(err, context.Canceled):
 		log.Print("context cancelled")
@@ -157,7 +219,7 @@ func (m *DownloadManager) execute(ctx context.Context, record *dao.Download) {
 	}
 }
 
-func (m *DownloadManager) run(ctx context.Context, record *dao.Download) error {
+func (m *DownloadManager) run(ctx context.Context, record *dao.Download, initialStart bool) error {
 	parsedURL, err := ParseURL(record.URL)
 	if err != nil {
 		return err
@@ -189,12 +251,12 @@ func (m *DownloadManager) run(ctx context.Context, record *dao.Download) error {
 	record.ETag = resp.Header.Get(constant.HeaderEtag)
 	record.SupportsRanges = resp.StatusCode == http.StatusPartialContent
 	if record.FileName == "" {
-		record.FileName, err = ResolveFileName(resp, parsedURL, "download", record.DestinationPath)
+		record.FileName, err = ResolveFileName(resp, parsedURL, constant.DefaultDownloadFileName, record.DestinationPath)
 		if err != nil {
 			resp.Body.Close()
 			return err
 		}
-	} else {
+	} else if initialStart {
 		record.FileName, err = ResolveAvailableFileName(record.FileName, record.DestinationPath)
 		if err != nil {
 			resp.Body.Close()
@@ -249,9 +311,4 @@ func (m *DownloadManager) probe(ctx context.Context, url string) (*http.Response
 		return nil, fmt.Errorf("probe server: %w", err)
 	}
 	return resp, nil
-}
-
-func (m *DownloadManager) init(ctx context.Context) error {
-
-	return nil
 }

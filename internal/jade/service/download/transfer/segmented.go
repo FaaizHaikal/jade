@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"jade/internal/apperr"
 	"jade/internal/constant"
 	"jade/internal/jade/dao"
 	"jade/internal/jade/repository"
@@ -22,14 +23,14 @@ type SegmentedTransfer struct {
 	client         *http.Client
 	repo           repository.DownloadRepository
 	pw             download.ProgressWriter
-	settingManager *setting.SettingManager
+	settingManager setting.Reader
 	fileManager    download.FileManager
 }
 
 func NewSegmentedTransfer(
 	client *http.Client,
 	repo repository.DownloadRepository,
-	settingManager *setting.SettingManager,
+	settingManager setting.Reader,
 	fileManager download.FileManager,
 ) *SegmentedTransfer {
 	return &SegmentedTransfer{
@@ -72,21 +73,30 @@ func (t *SegmentedTransfer) Execute(ctx context.Context, req download.TransferRe
 		}
 	}
 
-	var wg sync.WaitGroup
-	errCh := make(chan error, len(segments))
-	ctx, cancel := context.WithCancel(ctx)
+	// preserve the original context to differentiate
+	// user interrupt and internal failure
+	parentCtx := ctx
+	workerCtx, cancel := context.WithCancel(parentCtx)
 	defer cancel()
+
+	errCh := make(chan error, len(segments))
+
+	var wg sync.WaitGroup
 
 	for _, segment := range segments {
 		wg.Add(1)
+
 		go func(segment *dao.DownloadSegment) {
 			defer wg.Done()
-			if err := t.downloadSegment(ctx, req, file, segment); err != nil {
-				if !errors.Is(err, context.Canceled) && ctx.Err() == nil {
+
+			if err := t.downloadSegment(workerCtx, req, file, segment); err != nil {
+				if !errors.Is(err, context.Canceled) {
 					segment.Status = constant.DownloadStatusFailed
 					segment.LastError = err.Error()
 				}
-				_ = t.repo.UpdateSegment(context.WithoutCancel(ctx), segment)
+				persistCtx := context.WithoutCancel(workerCtx)
+				_ = t.repo.UpdateSegment(persistCtx, segment)
+
 				errCh <- err
 				cancel()
 			}
@@ -96,28 +106,46 @@ func (t *SegmentedTransfer) Execute(ctx context.Context, req download.TransferRe
 	wg.Wait()
 	close(errCh)
 
+	var firstErr error
+	for err := range errCh {
+		if err == nil || errors.Is(err, context.Canceled) {
+			continue
+		}
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+
+	// user interrupt
+	if parentCtx.Err() != nil {
+		return context.Canceled
+	}
+
+	// a segment failure
+	if firstErr != nil {
+		return fmt.Errorf("download segment failed: %w", firstErr)
+	}
+
 	var total int64
 	for _, segment := range segments {
 		total += segment.DownloadedBytes
 	}
 	record.DownloadedBytes = total
 
-	for err := range errCh {
-		if errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled) {
-			return context.Canceled
-		}
-		return fmt.Errorf("download segment failed: %w", err)
-	}
-
 	if err := t.fileManager.Sync(file); err != nil {
 		return fmt.Errorf("sync downloaded file: %w", err)
 	}
+
 	return nil
 }
 
 func (t *SegmentedTransfer) openFile(record *dao.Download) (*os.File, error) {
 	if record.TempPath != "" {
-		return os.OpenFile(record.TempPath, os.O_RDWR|os.O_CREATE, 0644)
+		file, err := os.OpenFile(record.TempPath, os.O_RDWR, 0644)
+		if os.IsNotExist(err) {
+			return nil, apperr.New(apperr.CodeTempFileMissing, fmt.Sprintf("temporary file missing for download %s", record.ID))
+		}
+		return file, err
 	}
 	return t.fileManager.Create(record.FileName, record.DestinationPath)
 }

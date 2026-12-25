@@ -45,18 +45,6 @@ func NewApp(ctx context.Context, migrations embed.FS, wails *application.App) (*
 	settingRepo := repository.NewSettingRepository(sqlite.DB())
 	downloadRepo := repository.NewDownloadRepository(sqlite.DB())
 
-	// seed default settings
-	err = settingRepo.SeedDefault(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("failed to seed default setting: %w", err)
-	}
-
-	// load saved settings
-	savedSetting, err := settingRepo.GetSettings(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get app settings: %w", err)
-	}
-
 	eventManager := event.NewEventManager()
 	eventEmitter := event.NewEmitter(wails)
 
@@ -64,10 +52,16 @@ func NewApp(ctx context.Context, migrations embed.FS, wails *application.App) (*
 
 	eventManager.Register(activeDownloadProducer)
 
-	settingManager := setting.NewSettingManager(*savedSetting)
+	settingManager, err := setting.NewSettingManager(ctx, settingRepo)
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize setting manager: %w", err)
+	}
 
-	settingService := service.NewSettingService(settingManager, settingRepo)
-	downloadService, err := service.NewDownloadService(settingManager, downloadRepo, activeDownloadProducer)
+	settingService := service.NewSettingService(settingManager)
+	downloadService, err := service.NewDownloadService(ctx, settingManager, downloadRepo, activeDownloadProducer)
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize download service: %w", err)
+	}
 	dialogService := service.NewDialogService(settingManager, wails)
 
 	app := &App{
@@ -87,9 +81,14 @@ func NewApp(ctx context.Context, migrations embed.FS, wails *application.App) (*
 }
 
 func (a *App) RegisterServices() {
-	a.wails.RegisterService(application.NewService(a.SettingService))
-	a.wails.RegisterService(application.NewService(a.DownloadService))
-	a.wails.RegisterService(application.NewService(a.DialogService))
+	services := []application.Service{
+		application.NewService(a.SettingService),
+		application.NewService(a.DownloadService),
+		application.NewService(a.DialogService),
+	}
+	for _, service := range services {
+		a.wails.RegisterService(service)
+	}
 }
 
 func (a *App) Close() {

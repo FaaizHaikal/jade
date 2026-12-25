@@ -6,6 +6,7 @@ type Code string
 
 const (
 	CodeFileAlreadyExists Code = "FILE_ALREADY_EXISTS"
+	CodeTempFileMissing   Code = "TEMP_FILE_MISSING"
 )
 
 type Error struct {

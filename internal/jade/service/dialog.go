@@ -8,11 +8,11 @@ import (
 )
 
 type DialogService struct {
-	settingManager *setting.SettingManager
+	settingManager setting.Reader
 	wails          *application.App
 }
 
-func NewDialogService(settingManager *setting.SettingManager, wails *application.App) *DialogService {
+func NewDialogService(settingManager setting.Reader, wails *application.App) *DialogService {
 	return &DialogService{
 		settingManager: settingManager,
 		wails:          wails,

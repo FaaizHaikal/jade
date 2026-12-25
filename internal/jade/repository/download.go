@@ -13,6 +13,8 @@ import (
 
 type DownloadRepository interface {
 	GetDownloadList(ctx context.Context, req *request.ListQuery) ([]*dao.Download, int64, error)
+	GetDownloadsByStatus(ctx context.Context, statuses ...constant.DownloadStatus) ([]*dao.Download, error)
+	GetDownload(ctx context.Context, id string) (*dao.Download, error)
 	InsertHistory(ctx context.Context, d *dao.Download) error
 	UpdateHistory(ctx context.Context, d *dao.Download) error
 	InsertSegment(ctx context.Context, segments []*dao.DownloadSegment) error
@@ -52,6 +54,33 @@ func (r *downloadRepository) GetDownloadList(ctx context.Context, req *request.L
 	}
 
 	return downloads, total, nil
+}
+
+func (r *downloadRepository) GetDownloadsByStatus(ctx context.Context, statuses ...constant.DownloadStatus) ([]*dao.Download, error) {
+	if len(statuses) == 0 {
+		return []*dao.Download{}, nil
+	}
+
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(statuses)), ",")
+	args := make([]any, len(statuses))
+	for i, status := range statuses {
+		args[i] = status
+	}
+
+	var downloads []*dao.Download
+	query := "SELECT * FROM downloads WHERE status IN (" + placeholders + ")"
+	if err := r.db.SelectContext(ctx, &downloads, query, args...); err != nil {
+		return nil, fmt.Errorf("failed to query downloads by status: %w", err)
+	}
+	return downloads, nil
+}
+
+func (r *downloadRepository) GetDownload(ctx context.Context, id string) (*dao.Download, error) {
+	var download dao.Download
+	if err := r.db.GetContext(ctx, &download, `SELECT * FROM downloads WHERE id = ?`, id); err != nil {
+		return nil, fmt.Errorf("failed to get download %s: %w", id, err)
+	}
+	return &download, nil
 }
 
 func (r *downloadRepository) InsertHistory(ctx context.Context, d *dao.Download) error {

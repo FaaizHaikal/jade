@@ -19,20 +19,16 @@ import (
 	"github.com/google/uuid"
 )
 
-const (
-	DefaultTimeout          = time.Second * 30
-	DefaultDownloadFileName = "download"
-)
-
 type DownloadService struct {
 	client          *http.Client
-	settingManager  *setting.SettingManager
+	settingManager  setting.Reader
 	repo            repository.DownloadRepository
 	downloadManager *downloadpkg.DownloadManager
 }
 
 func NewDownloadService(
-	settingManager *setting.SettingManager,
+	ctx context.Context,
+	settingManager setting.Reader,
 	repo repository.DownloadRepository,
 	activeDownloadProducer *producer.ActiveDownloadProducer,
 ) (*DownloadService, error) {
@@ -41,7 +37,7 @@ func NewDownloadService(
 			MaxIdleConns:        100,
 			MaxIdleConnsPerHost: 16,
 			MaxConnsPerHost:     16,
-			IdleConnTimeout:     DefaultTimeout,
+			IdleConnTimeout:     30 * time.Second,
 		},
 	}
 
@@ -56,6 +52,9 @@ func NewDownloadService(
 		single,
 		segmented,
 	)
+	if err := downloadManager.Initialize(context.WithoutCancel(ctx)); err != nil {
+		return nil, fmt.Errorf("initialize download manager: %w", err)
+	}
 
 	return &DownloadService{
 		client:          client,
@@ -88,7 +87,7 @@ func (s *DownloadService) ProbeMetadata(ctx context.Context, rawURL string) (*re
 	}
 
 	destinationPath := s.settingManager.GetDownloadPath()
-	fileName, err := downloadpkg.ResolveFileName(nil, parsedURL, DefaultDownloadFileName, destinationPath)
+	fileName, err := downloadpkg.ResolveFileName(nil, parsedURL, constant.DefaultDownloadFileName, destinationPath)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +112,7 @@ func (s *DownloadService) ProbeMetadata(ctx context.Context, rawURL string) (*re
 		return result, nil
 	}
 
-	fileName, err = downloadpkg.ResolveFileName(resp, parsedURL, DefaultDownloadFileName, destinationPath)
+	fileName, err = downloadpkg.ResolveFileName(resp, parsedURL, constant.DefaultDownloadFileName, destinationPath)
 	if err != nil {
 		return nil, err
 	}
@@ -149,8 +148,8 @@ func (s *DownloadService) PauseDownload(ctx context.Context, id string) error {
 	return s.downloadManager.Pause(ctx, id)
 }
 
-func (s *DownloadService) ResumeDownload(ctx context.Context, id string) {
-	s.downloadManager.Resume(ctx, id)
+func (s *DownloadService) ResumeDownload(ctx context.Context, id string) error {
+	return s.downloadManager.Resume(ctx, id)
 }
 
 func composeDownload(record *dao.Download) response.Download {

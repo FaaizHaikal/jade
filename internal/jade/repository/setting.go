@@ -14,6 +14,7 @@ import (
 type SettingRepository interface {
 	SeedDefault(ctx context.Context) error
 	GetSettings(ctx context.Context) (*dao.AppSetting, error)
+	UpdateSettings(ctx context.Context, settings *dao.AppSetting) error
 }
 
 var _ SettingRepository = (*settingRepository)(nil)
@@ -77,6 +78,52 @@ func (r *settingRepository) GetSettings(ctx context.Context) (*dao.AppSetting, e
 	}
 
 	return &settings, nil
+}
+
+func (r *settingRepository) UpdateSettings(ctx context.Context, settings *dao.AppSetting) error {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin settings update: %w", err)
+	}
+	defer tx.Rollback()
+
+	values := map[constant.AppSettingKey]any{
+		constant.AppSettingKeyGeneral: settings.General,
+		constant.AppSettingKeyNetwork: settings.Network,
+	}
+
+	for key, value := range values {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return fmt.Errorf("failed to marshal setting %q: %w", key, err)
+		}
+
+		result, err := tx.ExecContext(ctx, `
+			UPDATE settings SET value = ?, updated_at = ?
+			WHERE key = ?
+		`, string(raw), time.Now().UnixMilli(), key)
+		if err != nil {
+			return fmt.Errorf("failed to update setting %q: %w", key, err)
+		}
+
+		rows, err := result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("failed to inspect setting update %q: %w", key, err)
+		}
+		if rows == 0 {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO settings (key, value, updated_at)
+				VALUES (?, ?, ?)
+			`, key, string(raw), time.Now().UnixMilli()); err != nil {
+				return fmt.Errorf("failed to insert setting %q: %w", key, err)
+			}
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit settings update: %w", err)
+	}
+	return nil
 }
 
 func unmarshalSetting(key constant.AppSettingKey, raw json.RawMessage, settings *dao.AppSetting) error {

@@ -41,3 +41,7 @@ func (d DownloadCategory) Valid() bool {
 	}
 	return false
 }
+
+const (
+	DefaultDownloadFileName = "download"
+)
