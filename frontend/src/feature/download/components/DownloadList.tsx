@@ -14,7 +14,13 @@ function DownloadList({ items, isLoading, onChanged }: DownloadListProps) {
   return (
     <div className="dl-list">
       {items.map((item) => {
-        return <DownloadItem key={item.id} item={item} onChanged={onChanged} />;
+        return (
+          <DownloadItem
+            key={item.id}
+            item={item}
+            onChanged={onChanged}
+          />
+        );
       })}
     </div>
   );

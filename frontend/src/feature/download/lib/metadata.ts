@@ -11,6 +11,10 @@ export function buildMetadata(
 ): MetadataSegment[] {
   const done = formatBytes(download.downloadedBytes);
   const total = formatBytes(download.totalBytes);
+  const percentage =
+    download.totalBytes > 0
+      ? Math.min(Math.round((download.downloadedBytes / download.totalBytes) * 100), 100)
+      : 0;
 
   const metadata: MetadataSegment[] = [];
 
@@ -26,6 +30,7 @@ export function buildMetadata(
 
     case DownloadStatus.DownloadStatusDownloading:
       doneSize();
+      if (download.totalBytes > 0) metadata.push({ text: `${percentage}%` });
       if (download.speed) metadata.push({ text: `${formatBytes(download.speed)}/s` });
       if (download.speed && download.speed > 0)
         metadata.push({
@@ -36,6 +41,7 @@ export function buildMetadata(
     case DownloadStatus.DownloadStatusPaused:
       metadata.push({ text: "Paused" });
       doneSize();
+      if (download.totalBytes > 0) metadata.push({ text: `${percentage}%` });
       break;
 
     case DownloadStatus.DownloadStatusCancelled:

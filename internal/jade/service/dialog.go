@@ -73,3 +73,22 @@ func (s *DialogService) OpenFile(ctx context.Context, downloadId string) error {
 	path := filepath.Join(dir, record.FileName)
 	return s.wails.Browser.OpenFile(path)
 }
+
+func (s *DialogService) OpenSettingsWindow() error {
+	const name = "jade-settings"
+	if window, exists := s.wails.Window.GetByName(name); exists {
+		window.Show()
+		return nil
+	}
+
+	s.wails.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:      name,
+		Title:     "J.A.D.E Settings",
+		Width:     720,
+		Height:    520,
+		MinWidth:  600,
+		MinHeight: 420,
+		URL:       "/?view=settings",
+	})
+	return nil
+}

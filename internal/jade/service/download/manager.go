@@ -10,9 +10,11 @@ import (
 	"jade/internal/jade/dto/message"
 	"jade/internal/jade/repository"
 	"jade/internal/jade/service/event/producer"
+	"jade/internal/jade/service/setting"
 	"log"
 	"net/http"
 	"os"
+	"sort"
 	"sync"
 )
 
@@ -21,6 +23,11 @@ type runningDownload struct {
 	done   chan struct{}
 	record *dao.Download
 	reason cancelReason
+}
+
+type DownloadNotifier interface {
+	NotifyCompleted(record *dao.Download)
+	NotifyFailed(record *dao.Download)
 }
 
 type cancelReason uint8
@@ -34,12 +41,15 @@ type DownloadManager struct {
 	mu      sync.RWMutex
 	running map[string]*runningDownload
 
-	client      *http.Client
-	repo        repository.DownloadRepository
-	producer    *producer.ActiveDownloadProducer
-	single      TransferStrategy
-	segmented   TransferStrategy
-	fileManager FileManager
+	client        *http.Client
+	repo          repository.DownloadRepository
+	producer      *producer.ActiveDownloadProducer
+	single        TransferStrategy
+	segmented     TransferStrategy
+	fileManager   FileManager
+	settingReader setting.Reader
+	speedLimiter  *SpeedLimiter
+	notifier      DownloadNotifier
 }
 
 func NewDownloadManager(
@@ -49,15 +59,18 @@ func NewDownloadManager(
 	fileManager FileManager,
 	single TransferStrategy,
 	segmented TransferStrategy,
+	settingReader setting.Reader,
 ) *DownloadManager {
 	return &DownloadManager{
-		running:     make(map[string]*runningDownload),
-		client:      client,
-		repo:        repo,
-		producer:    activeProducer,
-		fileManager: fileManager,
-		single:      single,
-		segmented:   segmented,
+		running:       make(map[string]*runningDownload),
+		client:        client,
+		repo:          repo,
+		producer:      activeProducer,
+		fileManager:   fileManager,
+		single:        single,
+		segmented:     segmented,
+		settingReader: settingReader,
+		speedLimiter:  NewSpeedLimiter(settingReader),
 	}
 }
 
@@ -80,6 +93,65 @@ func (m *DownloadManager) Initialize(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func (m *DownloadManager) hasSlot() bool {
+	limit := m.settingReader.GetSetting().Network.MaxConcurrentDownloads
+	if limit <= 0 {
+		return true
+	}
+	m.mu.RLock()
+	running := len(m.running)
+	m.mu.RUnlock()
+	return running < limit
+}
+
+func (m *DownloadManager) SetDownloadNotifier(notifier DownloadNotifier) {
+	m.notifier = notifier
+}
+
+func (m *DownloadManager) CanStart(ctx context.Context, id string) (bool, error) {
+	record, err := m.repo.GetDownload(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	if record == nil {
+		return false, fmt.Errorf("download %s not found", id)
+	}
+	if record.Status != constant.DownloadStatusPaused &&
+		record.Status != constant.DownloadStatusQueued {
+		return false, fmt.Errorf("download %s cannot be started from status %s", id, record.Status)
+	}
+	return m.hasSlot(), nil
+}
+
+func (m *DownloadManager) Schedule(ctx context.Context) {
+	limit := m.settingReader.GetSetting().Network.MaxConcurrentDownloads
+	for limit <= 0 || m.hasSlot() {
+		m.mu.RLock()
+		runningCount := len(m.running)
+		m.mu.RUnlock()
+		if limit > 0 && runningCount >= limit {
+			return
+		}
+
+		queued, err := m.repo.GetDownloadsByStatus(context.WithoutCancel(ctx), constant.DownloadStatusQueued)
+		if err != nil {
+			log.Printf("schedule queued downloads: %v", err)
+			return
+		}
+		sort.Slice(queued, func(i, j int) bool {
+			return queued[i].CreatedAt.Time.Before(queued[j].CreatedAt.Time)
+		})
+		if len(queued) == 0 {
+			return
+		}
+		m.Start(context.WithoutCancel(ctx), queued[0])
+	}
+}
+
+func (m *DownloadManager) Enqueue(ctx context.Context, record *dao.Download) {
+	m.Schedule(ctx)
 }
 
 func (m *DownloadManager) Start(ctx context.Context, record *dao.Download) {
@@ -124,6 +196,9 @@ func (m *DownloadManager) Resume(ctx context.Context, id string) error {
 	record, err := m.preflightResume(ctx, id)
 	if err != nil {
 		return err
+	}
+	if !m.hasSlot() {
+		return apperr.New(apperr.CodeConcurrentLimit, "maximum concurrent download limit reached")
 	}
 
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -223,7 +298,7 @@ func (m *DownloadManager) Retry(ctx context.Context, id string) error {
 	if err := m.repo.UpdateHistory(persistCtx, record); err != nil {
 		return fmt.Errorf("retry download %s: %w", id, err)
 	}
-	m.Start(persistCtx, record)
+	m.Schedule(persistCtx)
 	return nil
 }
 
@@ -268,8 +343,14 @@ func (m *DownloadManager) DeleteFileAndHistory(ctx context.Context, id string) e
 	if record.Status != constant.DownloadStatusCompleted {
 		return fmt.Errorf("download %s has no completed file", id)
 	}
-	if err := m.fileManager.Remove(record.FileName, record.DestinationPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("delete downloaded file %s: %w", record.FileName, err)
+	fileName := record.FileName
+	directory := record.DestinationPath
+	if record.TempPath != "" {
+		fileName = record.TempPath
+		directory = ""
+	}
+	if err := m.fileManager.Remove(fileName, directory); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("delete downloaded file %s: %w", fileName, err)
 	}
 
 	persistCtx := context.WithoutCancel(ctx)
@@ -288,8 +369,12 @@ func (m *DownloadManager) preflightResume(ctx context.Context, id string) (*dao.
 	if record == nil {
 		return nil, fmt.Errorf("download %s not found", id)
 	}
-	if record.Status != constant.DownloadStatusPaused {
+	if record.Status != constant.DownloadStatusPaused &&
+		record.Status != constant.DownloadStatusQueued {
 		return nil, fmt.Errorf("download %s cannot be resumed from status %s", id, record.Status)
+	}
+	if record.Status == constant.DownloadStatusQueued {
+		return record, nil
 	}
 	if record.TempPath == "" {
 		return nil, apperr.New(apperr.CodeTempFileMissing, fmt.Sprintf("temporary file missing for download %s", id))
@@ -311,6 +396,7 @@ func (m *DownloadManager) launch(ctx context.Context, runtime *runningDownload) 
 			m.mu.Lock()
 			delete(m.running, runtime.record.ID)
 			m.mu.Unlock()
+			m.Schedule(context.WithoutCancel(ctx))
 		}()
 
 		m.execute(ctx, runtime)
@@ -361,6 +447,15 @@ func (m *DownloadManager) execute(ctx context.Context, runtime *runningDownload)
 	default:
 		record.Status = constant.DownloadStatusCompleted
 		record.CompletedAt = dao.NewNullUnixMilliTimeNow()
+	}
+
+	if m.notifier != nil {
+		switch record.Status {
+		case constant.DownloadStatusCompleted:
+			m.notifier.NotifyCompleted(record)
+		case constant.DownloadStatusFailed:
+			m.notifier.NotifyFailed(record)
+		}
 	}
 
 	m.producer.Register(message.ActiveDownload{

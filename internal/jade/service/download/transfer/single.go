@@ -15,13 +15,14 @@ import (
 var _ download.TransferStrategy = (*SingleTransfer)(nil)
 
 type SingleTransfer struct {
-	client      *http.Client
-	repo        repository.DownloadRepository
-	fileManager download.FileManager
+	client       *http.Client
+	repo         repository.DownloadRepository
+	fileManager  download.FileManager
+	speedLimiter *download.SpeedLimiter
 }
 
-func NewSingleTransfer(client *http.Client, repo repository.DownloadRepository, fileManager download.FileManager) *SingleTransfer {
-	return &SingleTransfer{client: client, repo: repo, fileManager: fileManager}
+func NewSingleTransfer(client *http.Client, repo repository.DownloadRepository, fileManager download.FileManager, speedLimiter *download.SpeedLimiter) *SingleTransfer {
+	return &SingleTransfer{client: client, repo: repo, fileManager: fileManager, speedLimiter: speedLimiter}
 }
 
 func (t *SingleTransfer) Execute(ctx context.Context, req download.TransferRequest) error {
@@ -42,7 +43,7 @@ func (t *SingleTransfer) Execute(ctx context.Context, req download.TransferReque
 	pw := download.NewProgressWriter(file, 0)
 	pw.OnWrite = req.OnProgress
 
-	_, err = io.Copy(pw, resp.Body)
+	_, err = io.Copy(pw, download.NewLimitedReader(ctx, resp.Body, t.speedLimiter))
 	if err != nil {
 		return fmt.Errorf("copy response body: %w", err)
 	}

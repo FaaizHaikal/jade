@@ -37,6 +37,7 @@ function DownloadActions({ id, url, status, onChanged }: DownloadActionsProps) {
   const [busy, setBusy] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [slotOpen, setSlotOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -99,7 +100,32 @@ function DownloadActions({ id, url, status, onChanged }: DownloadActionsProps) {
   };
 
   const handlePause = () => runBusy(() => DownloadService.PauseDownload(id));
-  const handleResume = () => runBusy(() => DownloadService.ResumeDownload(id));
+  const handleResume = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const canStart = await DownloadService.CanStartDownload(id);
+      if (!canStart) {
+        setSlotOpen(true);
+        return;
+      }
+      try {
+        await DownloadService.ResumeDownload(id);
+      } catch {
+        const stillCanStart = await DownloadService.CanStartDownload(id);
+        if (!stillCanStart) {
+          setSlotOpen(true);
+          return;
+        }
+        throw new Error("Failed to resume download");
+      }
+      onChanged?.();
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setBusy(false);
+    }
+  };
   const handleCancel = () => runBusy(async () => {
     await DownloadService.CancelDownload(id);
     setCancelOpen(false);
@@ -164,11 +190,11 @@ function DownloadActions({ id, url, status, onChanged }: DownloadActionsProps) {
         </button>
       )}
 
-      {isPaused && (
+      {(isPaused || isQueued) && (
         <button
           className="dl-icon-btn"
-          title="Resume"
-          aria-label="Resume"
+          title={isQueued ? "Start" : "Resume"}
+          aria-label={isQueued ? "Start" : "Resume"}
           onClick={() => handleResume()}
         >
           <Play size={14} />
@@ -280,6 +306,16 @@ function DownloadActions({ id, url, status, onChanged }: DownloadActionsProps) {
         busy={busy}
         onConfirm={handleDelete}
         onClose={() => setDeleteOpen(false)}
+      />
+      <ConfirmationDialog
+        open={slotOpen}
+        title="Download limit reached"
+        description="The maximum concurrent download limit is full. Stop another download or change the limit in settings."
+        confirmLabel="Okay"
+        busy={busy}
+        hideCancel
+        onConfirm={() => setSlotOpen(false)}
+        onClose={() => setSlotOpen(false)}
       />
     </div>
   );

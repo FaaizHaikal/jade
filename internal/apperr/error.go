@@ -7,6 +7,7 @@ type Code string
 const (
 	CodeFileAlreadyExists Code = "FILE_ALREADY_EXISTS"
 	CodeTempFileMissing   Code = "TEMP_FILE_MISSING"
+	CodeConcurrentLimit   Code = "CONCURRENT_LIMIT_REACHED"
 )
 
 type Error struct {

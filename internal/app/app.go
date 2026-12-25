@@ -13,6 +13,7 @@ import (
 	"jade/internal/jade/service/setting"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 )
 
 type App struct {
@@ -23,9 +24,10 @@ type App struct {
 	EventManager *event.EventManager
 	EventEmitter *event.WailsEmitter
 
-	SettingService  *service.SettingService
-	DownloadService *service.DownloadService
-	DialogService   *service.DialogService
+	SettingService      *service.SettingService
+	DownloadService     *service.DownloadService
+	DialogService       *service.DialogService
+	NotificationService *notifications.NotificationService
 }
 
 func NewApp(ctx context.Context, migrations embed.FS, wails *application.App) (*App, error) {
@@ -57,21 +59,24 @@ func NewApp(ctx context.Context, migrations embed.FS, wails *application.App) (*
 		return nil, fmt.Errorf("failed to initialize setting manager: %w", err)
 	}
 
-	settingService := service.NewSettingService(settingManager)
-	downloadService, err := service.NewDownloadService(ctx, settingManager, downloadRepo, activeDownloadProducer)
+	notificationService := notifications.New()
+	downloadNotifier := service.NewDownloadNotifier(settingManager, notificationService)
+	downloadService, err := service.NewDownloadService(ctx, settingManager, downloadRepo, activeDownloadProducer, downloadNotifier)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize download service: %w", err)
 	}
+	settingService := service.NewSettingService(settingManager, downloadService.Schedule)
 	dialogService := service.NewDialogService(settingManager, wails, downloadRepo)
 
 	app := &App{
-		wails:           wails,
-		Infra:           reg,
-		EventManager:    eventManager,
-		EventEmitter:    eventEmitter,
-		SettingService:  settingService,
-		DownloadService: downloadService,
-		DialogService:   dialogService,
+		wails:               wails,
+		Infra:               reg,
+		EventManager:        eventManager,
+		EventEmitter:        eventEmitter,
+		SettingService:      settingService,
+		DownloadService:     downloadService,
+		DialogService:       dialogService,
+		NotificationService: notificationService,
 	}
 
 	app.RegisterServices()
@@ -85,6 +90,7 @@ func (a *App) RegisterServices() {
 		application.NewService(a.SettingService),
 		application.NewService(a.DownloadService),
 		application.NewService(a.DialogService),
+		application.NewService(a.NotificationService),
 	}
 	for _, service := range services {
 		a.wails.RegisterService(service)

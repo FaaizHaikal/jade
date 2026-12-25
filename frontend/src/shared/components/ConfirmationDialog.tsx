@@ -9,7 +9,9 @@ type ConfirmationDialogProps = {
   cancelLabel?: string;
   danger?: boolean;
   busy?: boolean;
+  hideCancel?: boolean;
   onConfirm: () => void | Promise<void>;
+  onCancel?: () => void;
   onClose: () => void;
 };
 
@@ -21,7 +23,9 @@ function ConfirmationDialog({
   cancelLabel = "Cancel",
   danger = false,
   busy = false,
+  hideCancel = false,
   onConfirm,
+  onCancel,
   onClose,
 }: ConfirmationDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -31,11 +35,14 @@ function ConfirmationDialog({
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
+    const frame = requestAnimationFrame(() => {
+      if (open && !dialog.open) {
+        dialog.showModal();
+      } else if (!open && dialog.open) {
+        dialog.close();
+      }
+    });
+    return () => cancelAnimationFrame(frame);
   }, [open]);
 
   useEffect(() => {
@@ -60,8 +67,6 @@ function ConfirmationDialog({
     if (!inside) onClose();
   }
 
-  if (!open) return null;
-
   return (
     <dialog
       ref={dialogRef}
@@ -82,9 +87,15 @@ function ConfirmationDialog({
           </p>
         </div>
         <div className="confirmation-dialog-footer">
-          <button className="confirmation-dialog-btn-ghost" onClick={onClose} disabled={busy}>
-            {cancelLabel}
-          </button>
+          {!hideCancel && (
+            <button
+              className="confirmation-dialog-btn-ghost"
+              onClick={onCancel ?? onClose}
+              disabled={busy}
+            >
+              {cancelLabel}
+            </button>
+          )}
           <button
             className={
               danger

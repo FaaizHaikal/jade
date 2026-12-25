@@ -24,6 +24,7 @@ type SegmentedTransfer struct {
 	repo           repository.DownloadRepository
 	settingManager setting.Reader
 	fileManager    download.FileManager
+	speedLimiter   *download.SpeedLimiter
 }
 
 func NewSegmentedTransfer(
@@ -31,12 +32,14 @@ func NewSegmentedTransfer(
 	repo repository.DownloadRepository,
 	settingManager setting.Reader,
 	fileManager download.FileManager,
+	speedLimiter *download.SpeedLimiter,
 ) *SegmentedTransfer {
 	return &SegmentedTransfer{
 		client:         client,
 		repo:           repo,
 		settingManager: settingManager,
 		fileManager:    fileManager,
+		speedLimiter:   speedLimiter,
 	}
 }
 
@@ -206,7 +209,8 @@ func (t *SegmentedTransfer) downloadSegment(ctx context.Context, req download.Tr
 
 	pw := download.NewProgressWriter(file, remainingStart)
 	pw.OnWrite = req.OnProgress
-	_, err = io.Copy(pw, io.LimitReader(resp.Body, remainingSize))
+	limitedBody := download.NewLimitedReader(ctx, io.LimitReader(resp.Body, remainingSize), t.speedLimiter)
+	_, err = io.Copy(pw, limitedBody)
 	segment.DownloadedBytes += pw.Written
 	if updateErr := t.repo.UpdateSegment(context.WithoutCancel(ctx), segment); updateErr != nil {
 		return fmt.Errorf("update segment: %w", updateErr)

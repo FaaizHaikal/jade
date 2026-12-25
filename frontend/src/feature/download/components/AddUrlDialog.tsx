@@ -46,6 +46,8 @@ function AddUrlDialog({ open, onClose, onAdded }: AddUrlDialogProps) {
   const [browsing, setBrowsing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fileNameStem, setFileNameStem] = useState("");
+  const [fileExtension, setFileExtension] = useState("");
 
   const update = (patch: Partial<AddDownload>) =>
     setRequest((r) => ({ ...r, ...patch }));
@@ -62,6 +64,8 @@ function AddUrlDialog({ open, onClose, onAdded }: AddUrlDialogProps) {
     setProbing(false);
     setBrowsing(false);
     setSubmitting(false);
+    setFileNameStem("");
+    setFileExtension("");
 
     dialogRef.current?.showModal();
     requestAnimationFrame(() => urlInputRef.current?.focus());
@@ -118,6 +122,15 @@ function AddUrlDialog({ open, onClose, onAdded }: AddUrlDialogProps) {
         category: meta?.category ?? DownloadCategory.$zero,
         destinationPath: meta?.destinationPath ?? "",
       });
+      const fileName = meta?.fileName ?? "";
+      const dot = fileName.lastIndexOf(".");
+      if (dot > 0) {
+        setFileNameStem(fileName.slice(0, dot));
+        setFileExtension(fileName.slice(dot));
+      } else {
+        setFileNameStem(fileName);
+        setFileExtension("");
+      }
       setTotalBytes(meta?.totalBytes ?? 0);
     } catch {
       if (id !== probeIdRef.current) return;
@@ -153,7 +166,10 @@ function AddUrlDialog({ open, onClose, onAdded }: AddUrlDialogProps) {
     setSubmitting(true);
     setError(null);
     try {
-      await DownloadService.DownloadURL(request);
+      await DownloadService.DownloadURL({
+        ...request,
+        fileName: `${fileNameStem}${fileExtension}`,
+      });
       onAdded();
       onClose();
     } catch (e) {
@@ -215,13 +231,20 @@ function AddUrlDialog({ open, onClose, onAdded }: AddUrlDialogProps) {
 
             <label className="dl-field">
               <span className="dl-field-label">File name</span>
-              <input
-                className="dl-input"
-                type="text"
-                value={request.fileName}
-                placeholder="(server will decide)"
-                onChange={(e) => update({ fileName: e.target.value })}
-              />
+              <div className="dl-filename-row">
+                <input
+                  className="dl-input"
+                  type="text"
+                  value={fileNameStem}
+                  placeholder="(server will decide)"
+                  onChange={(e) => setFileNameStem(e.target.value)}
+                />
+                {fileExtension && (
+                  <span className="dl-filename-extension" aria-label="File extension">
+                    {fileExtension}
+                  </span>
+                )}
+              </div>
             </label>
 
             <label className="dl-field">

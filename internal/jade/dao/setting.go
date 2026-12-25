@@ -18,7 +18,6 @@ type AppSetting struct {
 
 type GeneralSetting struct {
 	DownloadPath        string                       `json:"downloadPath"`
-	AutoCategorize      bool                         `json:"autoCategorize"`
 	LaunchOnStartup     bool                         `json:"launchOnStartup"`
 	AfterDownloadAction constant.AfterDownloadAction `json:"afterDownloadAction"`
 }
@@ -26,13 +25,12 @@ type GeneralSetting struct {
 type NetworkSetting struct {
 	MaxConcurrentDownloads int `json:"maxConcurrentDownloads"`
 	MaxConnections         int `json:"maxConnections"`
-	SpeedLimitBit          int `json:"speedLimitBit"`
+	SpeedLimitBit          int `json:"speedLimitBit"` // per second
 }
 
 func NewDefaultGeneralSetting() GeneralSetting {
 	return GeneralSetting{
 		DownloadPath:        "~/Downloads",
-		AutoCategorize:      false,
 		LaunchOnStartup:     true,
 		AfterDownloadAction: constant.AfterDownloadActionShowNotification,
 	}

@@ -71,7 +71,13 @@
   font-family: inherit;
   font-size: 0.85rem;
   cursor: pointer;
+  color-scheme: dark;
   transition: border-color 0.12s ease;
+}
+
+.dl-filter-select option {
+  background: var(--surface);
+  color: var(--text);
 }
 
 .dl-filter-select:hover {
@@ -538,6 +544,35 @@
   display: flex;
   gap: 4px;
   align-items: center;
+}
+
+.dl-filename-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.dl-filename-row .dl-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.dl-filename-extension {
+  height: 34px;
+  min-width: 52px;
+  max-width: 120px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .dl-path-row .dl-input {

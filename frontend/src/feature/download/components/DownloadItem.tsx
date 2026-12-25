@@ -42,7 +42,12 @@ function DownloadItem({ item, onChanged }: DownloadItemProps) {
             </div>
           </div>
         </div>
-        <DownloadActions id={item.id} url={item.url} status={item.status} onChanged={onChanged} />
+        <DownloadActions
+          id={item.id}
+          url={item.url}
+          status={item.status}
+          onChanged={onChanged}
+        />
       </div>
       {isDownloading && (
         <div

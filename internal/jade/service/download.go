@@ -31,6 +31,7 @@ func NewDownloadService(
 	settingManager setting.Reader,
 	repo repository.DownloadRepository,
 	activeDownloadProducer *producer.ActiveDownloadProducer,
+	notifier DownloadNotifier,
 ) (*DownloadService, error) {
 	client := &http.Client{
 		Transport: &http.Transport{
@@ -42,8 +43,9 @@ func NewDownloadService(
 	}
 
 	fileManager := &downloadpkg.LocalFileManager{}
-	single := transfer.NewSingleTransfer(client, repo, fileManager)
-	segmented := transfer.NewSegmentedTransfer(client, repo, settingManager, fileManager)
+	speedLimiter := downloadpkg.NewSpeedLimiter(settingManager)
+	single := transfer.NewSingleTransfer(client, repo, fileManager, speedLimiter)
+	segmented := transfer.NewSegmentedTransfer(client, repo, settingManager, fileManager, speedLimiter)
 	downloadManager := downloadpkg.NewDownloadManager(
 		client,
 		repo,
@@ -51,7 +53,9 @@ func NewDownloadService(
 		fileManager,
 		single,
 		segmented,
+		settingManager,
 	)
+	downloadManager.SetDownloadNotifier(notifier)
 	if err := downloadManager.Initialize(context.WithoutCancel(ctx)); err != nil {
 		return nil, fmt.Errorf("initialize download manager: %w", err)
 	}
@@ -140,7 +144,7 @@ func (s *DownloadService) DownloadURL(ctx context.Context, req *request.AddDownl
 		return fmt.Errorf("failed to insert history: %w", err)
 	}
 
-	s.downloadManager.Start(ctx, record)
+	s.downloadManager.Enqueue(ctx, record)
 	return nil
 }
 
@@ -150,6 +154,10 @@ func (s *DownloadService) PauseDownload(ctx context.Context, id string) error {
 
 func (s *DownloadService) ResumeDownload(ctx context.Context, id string) error {
 	return s.downloadManager.Resume(ctx, id)
+}
+
+func (s *DownloadService) CanStartDownload(ctx context.Context, id string) (bool, error) {
+	return s.downloadManager.CanStart(ctx, id)
 }
 
 func (s *DownloadService) CancelDownload(ctx context.Context, id string) error {
@@ -166,6 +174,10 @@ func (s *DownloadService) RemoveDownloadHistory(ctx context.Context, id string) 
 
 func (s *DownloadService) DeleteDownload(ctx context.Context, id string) error {
 	return s.downloadManager.DeleteFileAndHistory(ctx, id)
+}
+
+func (s *DownloadService) Schedule(ctx context.Context) {
+	s.downloadManager.Schedule(ctx)
 }
 
 func composeDownload(record *dao.Download) response.Download {
