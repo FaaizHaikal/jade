@@ -10,24 +10,24 @@
     <Installer
         Path="jade"
         Arguments=""
-        InstallLocation="C:\Program Files\My Company\My Product">
+        InstallLocation="C:\Program Files\Faaiz\Jade">
     </Installer>
     <PackageInformation
-        PackageName="My Product"
-        PackageDisplayName="My Product"
-        PublisherName="CN=My Company"
-        PublisherDisplayName="My Company"
-        Version="0.1.0.0"
-        PackageDescription="A jade application">
+        PackageName="com.faaiz.jade"
+        PackageDisplayName="Jade"
+        PublisherName="CN=Faaiz"
+        PublisherDisplayName="Faaiz"
+        Version="1.0.0.0"
+        PackageDescription="Just Another Download Engine">
         <Capabilities>
             <Capability Name="runFullTrust" />
             
         </Capabilities>
         <Applications>
             <Application
-                Id="com.example.jade"
-                Description="A jade application"
-                DisplayName="My Product"
+                Id="com.faaiz.jade"
+                Description="Just Another Download Engine"
+                DisplayName="Jade"
                 ExecutableName="jade"
                 EntryPoint="Windows.FullTrustApplication">
                 
@@ -41,9 +41,9 @@
         </Dependencies>
         <Properties>
             <Framework>false</Framework>
-            <DisplayName>My Product</DisplayName>
-            <PublisherDisplayName>My Company</PublisherDisplayName>
-            <Description>A jade application</Description>
+            <DisplayName>Jade</DisplayName>
+            <PublisherDisplayName>Faaiz</PublisherDisplayName>
+            <Description>Just Another Download Engine</Description>
             <Logo>Assets\AppIcon.png</Logo>
         </Properties>
     </PackageInformation>

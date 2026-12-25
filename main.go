@@ -24,7 +24,7 @@ var migrations embed.FS
 
 func main() {
 	app := application.New(application.Options{
-		Name:        "J.A.D.E",
+		Name:        "Jade",
 		Description: "Just Another Download Engine",
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -36,7 +36,7 @@ func main() {
 
 	// main window
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "J.A.D.E",
+		Title:  "Jade",
 		Width:  1000,
 		Height: 618,
 		Mac: application.MacWindow{

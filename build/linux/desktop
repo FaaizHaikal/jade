@@ -1,7 +1,7 @@
 [Desktop Entry]
 Version=1.0
-Name=My Product
-Comment=A jade application
+Name=Jade
+Comment=Just Another Download Engine
 # The Exec line includes %u to pass the URL to the application
 Exec=/usr/local/bin/jade %u
 Terminal=false
