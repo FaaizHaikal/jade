@@ -369,6 +369,7 @@ func (m *DownloadManager) execute(ctx context.Context, runtime *runningDownload)
 		DownloadedBytes: record.DownloadedBytes,
 		TotalBytes:      record.TotalBytes,
 	})
+	m.producer.Emit()
 	m.producer.Delete(record.ID)
 
 	if err := m.repo.UpdateHistory(persistCtx, record); err != nil {
