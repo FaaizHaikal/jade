@@ -222,3 +222,13 @@
   margin-top: var(--s-2);
   color: var(--danger);
 }
+
+.setting-success {
+  margin-top: var(--s-2);
+  color: #86efac;
+}
+
+.setting-save:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}

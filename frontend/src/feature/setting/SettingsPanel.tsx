@@ -9,6 +9,7 @@ import {
   SpeedUnit,
 } from "../../../bindings/jade/internal/constant";
 import { ChevronDown } from "lucide-react";
+import ConfirmationDialog from "../../shared/components/ConfirmationDialog";
 import "./setting.css";
 
 type Tab = "general" | "network";
@@ -45,15 +46,52 @@ function SettingsPanel({ open, onClose }: SettingsPanelProps) {
   const [speedValue, setSpeedValue] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+  const [savedDraft, setSavedDraft] = useState<AppSetting | null>(null);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
   const [startupSupported, setStartupSupported] = useState(false);
+  const successTimerRef = useRef<number | null>(null);
+
+  function buildDraft(): AppSetting | null {
+    if (!settings) return null;
+    return {
+      ...settings,
+      General: {
+        ...settings.General,
+        speedDisplayUnit,
+      },
+      Network: {
+        ...settings.Network,
+        speedLimitBit: toBitsPerSecond(speedValue, speedLimitUnit),
+        speedLimitUnit,
+      },
+    };
+  }
+
+  function hasUnsavedChanges() {
+    const draft = buildDraft();
+    return draft !== null && savedDraft !== null &&
+      JSON.stringify(draft) !== JSON.stringify(savedDraft);
+  }
+
+  function closeSettings() {
+    if (saving) return;
+    if (hasUnsavedChanges()) {
+      setConfirmCloseOpen(true);
+      return;
+    }
+    onClose();
+  }
 
   useEffect(() => {
     if (!open) {
       dialogRef.current?.close();
+      setConfirmCloseOpen(false);
       return;
     }
     dialogRef.current?.showModal();
     setError(null);
+    setSuccess(false);
 
     Promise.all([
       SettingService.GetSettings(),
@@ -70,20 +108,33 @@ function SettingsPanel({ open, onClose }: SettingsPanelProps) {
             value.Network.speedLimitUnit,
           ),
         );
+        setSavedDraft({
+          ...value,
+          General: { ...value.General },
+          Network: { ...value.Network },
+        });
       })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [open]);
+
+  useEffect(() => {
+    return () => {
+      if (successTimerRef.current !== null) {
+        window.clearTimeout(successTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     const onCancel = (event: Event) => {
       event.preventDefault();
-      onClose();
+      closeSettings();
     };
     dialog.addEventListener("cancel", onCancel);
     return () => dialog.removeEventListener("cancel", onCancel);
-  }, [onClose]);
+  }, [onClose, saving, settings, savedDraft, speedLimitUnit, speedDisplayUnit, speedValue]);
 
   function handleBackdropClick(event: React.MouseEvent<HTMLDialogElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -92,7 +143,7 @@ function SettingsPanel({ open, onClose }: SettingsPanelProps) {
       event.clientX <= rect.right &&
       event.clientY >= rect.top &&
       event.clientY <= rect.bottom;
-    if (!inside) onClose();
+    if (!inside) closeSettings();
   }
 
   function changeSpeedLimitUnit(nextUnit: SpeedUnit) {
@@ -140,19 +191,30 @@ function SettingsPanel({ open, onClose }: SettingsPanelProps) {
 
     setSaving(true);
     setError(null);
+    const nextSettings: AppSetting = {
+      ...settings,
+      General: {
+        ...settings.General,
+        speedDisplayUnit,
+      },
+      Network: {
+        ...settings.Network,
+        speedLimitBit,
+        speedLimitUnit,
+      },
+    };
     try {
-      await SettingService.UpdateSettings({
-        ...settings,
-        General: {
-          ...settings.General,
-          speedDisplayUnit,
-        },
-        Network: {
-          ...settings.Network,
-          speedLimitBit,
-          speedLimitUnit,
-        },
-      });
+      await SettingService.UpdateSettings(nextSettings);
+      setSettings(nextSettings);
+      setSavedDraft(nextSettings);
+      setSuccess(true);
+      if (successTimerRef.current !== null) {
+        window.clearTimeout(successTimerRef.current);
+      }
+      successTimerRef.current = window.setTimeout(() => {
+        setSuccess(false);
+        successTimerRef.current = null;
+      }, 1500);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -164,24 +226,41 @@ function SettingsPanel({ open, onClose }: SettingsPanelProps) {
 
   if (!settings) {
     return (
+      <>
+        <dialog
+          ref={dialogRef}
+          className="setting-dialog"
+          onClick={handleBackdropClick}
+        >
+        <div className="setting-dialog-content" onClick={(event) => event.stopPropagation()}>
+          <div className="setting-loading">{error ?? "Loading settings…"}</div>
+        </div>
+        </dialog>
+        <ConfirmationDialog
+          open={confirmCloseOpen}
+          title="Unsaved changes"
+          description="Discard your unsaved settings changes?"
+          confirmLabel="Discard"
+          cancelLabel="Keep editing"
+          danger
+          onConfirm={() => {
+            setConfirmCloseOpen(false);
+            onClose();
+          }}
+          onCancel={() => setConfirmCloseOpen(false)}
+          onClose={() => setConfirmCloseOpen(false)}
+        />
+      </>
+    );
+  }
+
+  return (
+    <>
       <dialog
         ref={dialogRef}
         className="setting-dialog"
         onClick={handleBackdropClick}
       >
-        <div className="setting-dialog-content" onClick={(event) => event.stopPropagation()}>
-          <div className="setting-loading">{error ?? "Loading settings…"}</div>
-        </div>
-      </dialog>
-    );
-  }
-
-  return (
-    <dialog
-      ref={dialogRef}
-      className="setting-dialog"
-      onClick={handleBackdropClick}
-    >
       <div className="setting-dialog-content" onClick={(event) => event.stopPropagation()}>
         <div className="setting-window">
       <aside className="setting-sidebar">
@@ -350,11 +429,12 @@ function SettingsPanel({ open, onClose }: SettingsPanelProps) {
         )}
 
         {error && <div className="setting-error">{error}</div>}
+        {success && <div className="setting-success" role="status">Settings saved successfully</div>}
         <div className="setting-actions">
           <button
             type="button"
             className="setting-close"
-            onClick={onClose}
+            onClick={closeSettings}
           >
             Close
           </button>
@@ -369,7 +449,22 @@ function SettingsPanel({ open, onClose }: SettingsPanelProps) {
       </main>
     </div>
       </div>
-    </dialog>
+      </dialog>
+      <ConfirmationDialog
+        open={confirmCloseOpen}
+        title="Unsaved changes"
+        description="Discard your unsaved settings changes?"
+        confirmLabel="Discard"
+        cancelLabel="Keep editing"
+        danger
+        onConfirm={() => {
+          setConfirmCloseOpen(false);
+          onClose();
+        }}
+        onCancel={() => setConfirmCloseOpen(false)}
+        onClose={() => setConfirmCloseOpen(false)}
+      />
+    </>
   );
 }
 
