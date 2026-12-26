@@ -47,7 +47,7 @@ func NewDownloadService(
 			IdleConnTimeout:       30 * time.Second,
 			TLSHandshakeTimeout:   10 * time.Second,
 			ExpectContinueTimeout: 1 * time.Second,
-			ForceAttemptHTTP2:     true,
+			ForceAttemptHTTP2:     false,
 			DisableCompression:    true,
 		},
 	}

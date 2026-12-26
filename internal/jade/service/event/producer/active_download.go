@@ -4,6 +4,7 @@ import (
 	"jade/internal/constant"
 	"jade/internal/jade/dto/message"
 	"jade/internal/jade/service/event"
+	"math"
 	"sync"
 	"time"
 
@@ -52,16 +53,8 @@ func (p *ActiveDownloadProducer) Emit() {
 	for id, payload := range p.payloads {
 		prev := p.samples[id]
 
-		elapsed := now.Sub(prev.sampledAt).Seconds()
-		if elapsed > 0 {
-			delta := payload.DownloadedBytes - prev.downloadedBytes
-			instantSpeed := int64(float64(delta) / elapsed)
-			if prev.speed > 0 {
-				payload.Speed = int64(float64(prev.speed)*0.6 + float64(instantSpeed)*0.4)
-			} else {
-				payload.Speed = instantSpeed
-			}
-		}
+		speed := calculateSpeed(prev, payload.DownloadedBytes, now)
+		payload.Speed = speed
 
 		p.samples[id] = downloadProgress{
 			downloadedBytes: payload.DownloadedBytes,
@@ -126,4 +119,29 @@ func (p *ActiveDownloadProducer) AddDownloadedBytes(id string, n int64) {
 
 	payload.DownloadedBytes += n
 	p.payloads[id] = payload
+}
+
+func calculateSpeed(previous downloadProgress, downloadedBytes int64, now time.Time) int64 {
+	elapsed := now.Sub(previous.sampledAt).Seconds()
+
+	if elapsed <= 0 {
+		return previous.speed
+	}
+
+	delta := downloadedBytes - previous.downloadedBytes
+
+	if delta <= 0 {
+		return 0
+	}
+
+	instantSpeed := float64(delta) / elapsed
+
+	// time-based exponential moving average.
+	tau := 1.0 // seconds
+	alpha := 1 - math.Exp(-elapsed/tau)
+
+	smoothed := float64(previous.speed)*(1-alpha) +
+		instantSpeed*alpha
+
+	return int64(smoothed)
 }
