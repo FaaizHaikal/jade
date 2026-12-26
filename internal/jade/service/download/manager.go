@@ -424,6 +424,7 @@ func (m *DownloadManager) execute(ctx context.Context, runtime *runningDownload)
 		Status:          record.Status,
 		TotalBytes:      record.TotalBytes,
 		DownloadedBytes: record.DownloadedBytes,
+		SpeedUnit:       m.settingReader.GetSetting().General.SpeedDisplayUnit,
 	})
 
 	err := m.run(ctx, record, initialStart)
@@ -463,6 +464,7 @@ func (m *DownloadManager) execute(ctx context.Context, runtime *runningDownload)
 		Status:          record.Status,
 		DownloadedBytes: record.DownloadedBytes,
 		TotalBytes:      record.TotalBytes,
+		SpeedUnit:       m.settingReader.GetSetting().General.SpeedDisplayUnit,
 	})
 	m.producer.Emit()
 	m.producer.Delete(record.ID)
@@ -532,6 +534,7 @@ func (m *DownloadManager) run(ctx context.Context, record *dao.Download, initial
 		Status:          record.Status,
 		DownloadedBytes: record.DownloadedBytes,
 		TotalBytes:      record.TotalBytes,
+		SpeedUnit:       m.settingReader.GetSetting().General.SpeedDisplayUnit,
 	})
 	if err := m.repo.UpdateHistory(ctx, record); err != nil {
 		resp.Body.Close()

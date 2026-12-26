@@ -3,8 +3,11 @@ package setting
 import (
 	"context"
 	"fmt"
+	"jade/internal/constant"
 	"jade/internal/jade/dao"
 	"jade/internal/jade/repository"
+	"os"
+	"path/filepath"
 	"sync"
 )
 
@@ -29,10 +32,48 @@ func NewSettingManager(ctx context.Context, repo repository.SettingRepository) (
 		return nil, fmt.Errorf("failed to get settings: %w", err)
 	}
 
+	changed := normalizeSettings(settings)
+	if changed {
+		if err := repo.UpdateSettings(ctx, settings); err != nil {
+			return nil, fmt.Errorf("failed to normalize settings: %w", err)
+		}
+	}
+
+	if settings.General.LaunchOnStartup {
+		if err := ConfigureStartup(true); err != nil {
+			return nil, fmt.Errorf("failed to configure startup: %w", err)
+		}
+	}
+
 	return &SettingManager{
 		settings: *settings,
 		repo:     repo,
 	}, nil
+}
+
+func normalizeSettings(settings *dao.AppSetting) bool {
+	changed := false
+	if !SupportsStartup() && settings.General.LaunchOnStartup {
+		settings.General.LaunchOnStartup = false
+		changed = true
+	}
+	path := settings.General.DownloadPath
+	if path == "~" || path == "~/Downloads" || path == "~\\Downloads" {
+		home, err := os.UserHomeDir()
+		if err == nil {
+			settings.General.DownloadPath = filepath.Join(home, "Downloads")
+			changed = true
+		}
+	}
+	if !settings.Network.SpeedLimitUnit.Valid() {
+		settings.Network.SpeedLimitUnit = constant.SpeedUnitMegabytesPerSecond
+		changed = true
+	}
+	if !settings.General.SpeedDisplayUnit.Valid() {
+		settings.General.SpeedDisplayUnit = constant.SpeedUnitMegabytesPerSecond
+		changed = true
+	}
+	return changed
 }
 
 func (s *SettingManager) UpdateSettings(ctx context.Context, settings dao.AppSetting) error {

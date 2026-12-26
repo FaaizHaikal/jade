@@ -13,6 +13,7 @@ import (
 	"jade/internal/jade/service/event/producer"
 	"jade/internal/jade/service/setting"
 	"jade/internal/jade/validation"
+	"net"
 	"net/http"
 	"time"
 
@@ -35,10 +36,19 @@ func NewDownloadService(
 ) (*DownloadService, error) {
 	client := &http.Client{
 		Transport: &http.Transport{
-			MaxIdleConns:        100,
-			MaxIdleConnsPerHost: 16,
-			MaxConnsPerHost:     16,
-			IdleConnTimeout:     30 * time.Second,
+			Proxy: http.ProxyFromEnvironment,
+			DialContext: (&net.Dialer{
+				Timeout:   30 * time.Second,
+				KeepAlive: 30 * time.Second,
+			}).DialContext,
+			MaxIdleConns:          100,
+			MaxIdleConnsPerHost:   32,
+			MaxConnsPerHost:       32,
+			IdleConnTimeout:       30 * time.Second,
+			TLSHandshakeTimeout:   10 * time.Second,
+			ExpectContinueTimeout: 1 * time.Second,
+			ForceAttemptHTTP2:     true,
+			DisableCompression:    true,
 		},
 	}
 
@@ -77,8 +87,10 @@ func (s *DownloadService) GetDownloadList(ctx context.Context, req *request.List
 	}
 
 	items := make([]response.Download, len(downloads))
+	speedUnit := s.settingManager.GetSetting().General.SpeedDisplayUnit
 	for i, record := range downloads {
 		items[i] = composeDownload(record)
+		items[i].SpeedUnit = speedUnit
 	}
 
 	return response.NewPage(items, req.Page, req.Size, total), nil

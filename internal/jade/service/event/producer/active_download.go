@@ -24,6 +24,7 @@ type (
 	downloadProgress struct {
 		downloadedBytes int64
 		sampledAt       time.Time
+		speed           int64
 	}
 )
 
@@ -54,12 +55,18 @@ func (p *ActiveDownloadProducer) Emit() {
 		elapsed := now.Sub(prev.sampledAt).Seconds()
 		if elapsed > 0 {
 			delta := payload.DownloadedBytes - prev.downloadedBytes
-			payload.Speed = int64(float64(delta) / elapsed)
+			instantSpeed := int64(float64(delta) / elapsed)
+			if prev.speed > 0 {
+				payload.Speed = int64(float64(prev.speed)*0.6 + float64(instantSpeed)*0.4)
+			} else {
+				payload.Speed = instantSpeed
+			}
 		}
 
 		p.samples[id] = downloadProgress{
 			downloadedBytes: payload.DownloadedBytes,
 			sampledAt:       now,
+			speed:           payload.Speed,
 		}
 
 		p.payloads[id] = payload

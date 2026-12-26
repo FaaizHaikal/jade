@@ -42,6 +42,22 @@ func (d DownloadCategory) Valid() bool {
 	return false
 }
 
+type SpeedUnit string
+
+const (
+	SpeedUnitMegabytesPerSecond SpeedUnit = "MB/s"
+	SpeedUnitMegabitsPerSecond  SpeedUnit = "Mbps"
+)
+
+func (u SpeedUnit) Valid() bool {
+	switch u {
+	case SpeedUnitMegabytesPerSecond, SpeedUnitMegabitsPerSecond:
+		return true
+	default:
+		return false
+	}
+}
+
 const (
 	DefaultDownloadFileName = "download"
 )

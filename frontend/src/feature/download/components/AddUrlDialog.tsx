@@ -272,14 +272,12 @@ function AddUrlDialog({ open, onClose, onAdded }: AddUrlDialogProps) {
             <div className="dl-field">
               <span className="dl-field-label">Save to</span>
               <div className="dl-path-row">
-                <input
-                  className="dl-input"
-                  type="text"
-                  readOnly
-                  value={request.destinationPath}
-                  placeholder="Default downloads folder"
-                  title={request.destinationPath}
-                />
+                <div
+                  className="dl-path"
+                  title={request.destinationPath || "Default downloads folder"}
+                >
+                  {request.destinationPath || "Default downloads folder"}
+                </div>
                 <button
                   type="button"
                   className="dl-btn-icon"

@@ -9,5 +9,6 @@ const (
 type EventName string
 
 const (
-	EventActiveDownload EventName = "download:active"
+	EventActiveDownload  EventName = "download:active"
+	EventSettingsUpdated EventName = "settings:updated"
 )

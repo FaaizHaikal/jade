@@ -27,7 +27,14 @@ func (s *SettingService) GetSettings() dao.AppSetting {
 	return s.settingManager.GetSetting()
 }
 
+func (s *SettingService) SupportsStartup() bool {
+	return setting.SupportsStartup()
+}
+
 func (s *SettingService) UpdateSettings(ctx context.Context, settings dao.AppSetting) error {
+	if !setting.SupportsStartup() {
+		settings.General.LaunchOnStartup = false
+	}
 	if settings.Network.MaxConcurrentDownloads < 0 {
 		return fmt.Errorf("maximum concurrent downloads must be 0 or greater")
 	}
@@ -37,7 +44,16 @@ func (s *SettingService) UpdateSettings(ctx context.Context, settings dao.AppSet
 	if settings.Network.SpeedLimitBit < 0 {
 		return fmt.Errorf("speed limit must be 0 or greater")
 	}
+	if !settings.Network.SpeedLimitUnit.Valid() {
+		return fmt.Errorf("invalid speed limit unit")
+	}
+	if !settings.General.SpeedDisplayUnit.Valid() {
+		return fmt.Errorf("invalid speed display unit")
+	}
 	if err := s.settingManager.UpdateSettings(ctx, settings); err != nil {
+		return err
+	}
+	if err := setting.ConfigureStartup(settings.General.LaunchOnStartup); err != nil {
 		return err
 	}
 	if s.onUpdated != nil {

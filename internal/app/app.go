@@ -5,6 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"jade/internal/config"
+	"jade/internal/constant"
 	"jade/internal/infra"
 	"jade/internal/jade/repository"
 	"jade/internal/jade/service"
@@ -65,7 +66,10 @@ func NewApp(ctx context.Context, migrations embed.FS, wails *application.App) (*
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize download service: %w", err)
 	}
-	settingService := service.NewSettingService(settingManager, downloadService.Schedule)
+	settingService := service.NewSettingService(settingManager, func(ctx context.Context) {
+		downloadService.Schedule(ctx)
+		eventEmitter.Emit(constant.EventSettingsUpdated, true)
+	})
 	dialogService := service.NewDialogService(settingManager, wails, downloadRepo)
 
 	app := &App{

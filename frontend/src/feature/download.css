@@ -580,6 +580,23 @@
   min-width: 0;
 }
 
+.dl-path {
+  height: 34px;
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: none;
+}
+
 .dl-path-row .dl-btn-icon {
   height: 34px;
   width: 34px;

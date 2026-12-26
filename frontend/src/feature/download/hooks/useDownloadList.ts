@@ -86,6 +86,13 @@ export function useDownloadList() {
   }, []);
 
   useEffect(() => {
+    const cancel = Events.On("settings:updated", () => {
+      void refresh();
+    });
+    return () => cancel();
+  }, [refresh]);
+
+  useEffect(() => {
     refresh();
   }, [refresh]);
 

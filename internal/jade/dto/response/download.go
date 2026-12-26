@@ -18,6 +18,7 @@ type Download struct {
 	TotalBytes      int64                     `json:"totalBytes"`
 	DownloadedBytes int64                     `json:"downloadedBytes"`
 	Speed           int64                     `json:"speed"` // updated by event
+	SpeedUnit       constant.SpeedUnit        `json:"speedUnit"`
 }
 
 type ProbeMetadataResult struct {

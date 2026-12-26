@@ -4,8 +4,8 @@ import DownloadList from "./download/components/DownloadList";
 import DownloadPagination from "./download/components/DownloadPagination";
 import DownloadToolbar from "./download/components/DownloadToolbar";
 import AddUrlDialog from "./download/components/AddUrlDialog";
-import { DialogService } from "../../bindings/jade/internal/jade/service";
 import { useDownloadList } from "./download/hooks/useDownloadList";
+import SettingsPanel from "./setting/SettingsPanel";
 
 function DownloadsPanel() {
   const {
@@ -20,15 +20,14 @@ function DownloadsPanel() {
   } = useDownloadList();
 
   const [addOpen, setAddOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   return (
     <div className="dl-panel">
       <DownloadToolbar
         listQuery={listQuery}
         setFilter={setFilter}
         onAddUrl={() => setAddOpen(true)}
-        onOpenSettings={() => {
-          DialogService.OpenSettingsWindow().catch(console.error);
-        }}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
 
       {error && (
@@ -54,6 +53,7 @@ function DownloadsPanel() {
         onClose={() => setAddOpen(false)}
         onAdded={() => refresh()}
       />
+      <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
   );
 }

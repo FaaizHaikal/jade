@@ -10,12 +10,28 @@ export function formatBytes(bytes: number): string {
     value /= 1024;
     unit++;
   }
+
   // show one decimal for KB+ unless it's a whole number
   const rounded =
     value >= 10 || Number.isInteger(value)
       ? Math.round(value)
       : value.toFixed(1);
   return `${rounded} ${BYTE_UNITS[unit]}`;
+}
+
+import { SpeedUnit } from "../../../../bindings/jade/internal/constant";
+
+export function formatSpeed(
+  bytesPerSecond: number,
+  unit: SpeedUnit,
+): string {
+  if (!Number.isFinite(bytesPerSecond) || bytesPerSecond < 0) return "—";
+  if (unit === SpeedUnit.SpeedUnitMegabitsPerSecond) {
+    const mbps = (bytesPerSecond * 8) / 1_000_000;
+    return `${mbps >= 10 ? mbps.toFixed(0) : mbps.toFixed(1)} Mbps`;
+  }
+  const megabytes = bytesPerSecond / 1_048_576;
+  return `${megabytes >= 10 ? megabytes.toFixed(0) : megabytes.toFixed(1)} MB/s`;
 }
 
 export function formatRelative(iso: string | undefined | null): string {

@@ -1,6 +1,6 @@
 import { DownloadStatus } from "../../../../bindings/jade/internal/constant";
 import { Download } from "../../../../bindings/jade/internal/jade/dto/response";
-import { formatBytes, formatDuration, formatRelative } from "./format";
+import { formatBytes, formatDuration, formatRelative, formatSpeed } from "./format";
 
 export type MetadataSegment = {
   text: string;
@@ -31,7 +31,8 @@ export function buildMetadata(
     case DownloadStatus.DownloadStatusDownloading:
       doneSize();
       if (download.totalBytes > 0) metadata.push({ text: `${percentage}%` });
-      if (download.speed) metadata.push({ text: `${formatBytes(download.speed)}/s` });
+      if (download.speed)
+        metadata.push({ text: formatSpeed(download.speed, download.speedUnit) });
       if (download.speed && download.speed > 0)
         metadata.push({
           text: `${formatDuration((download.totalBytes - download.downloadedBytes) / download.speed)} left`,
