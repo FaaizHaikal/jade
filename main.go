@@ -1,20 +1,14 @@
 package main
 
 import (
-	"context"
 	"embed"
-
 	"log"
 
 	jadeApp "jade/internal/app"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
-
-// Wails uses Go's `embed` package to embed the frontend files into the binary.
-// Any files in the frontend/dist folder will be embedded into the binary and
-// made available to the frontend.
-// See https://pkg.go.dev/embed for more information.
 
 //go:embed all:frontend/dist
 var assets embed.FS
@@ -23,19 +17,59 @@ var assets embed.FS
 var migrations embed.FS
 
 func main() {
-	app := application.New(application.Options{
+	var window application.Window
+
+	app := newApplication(func() {
+		showWindow(window)
+	})
+
+	window = newMainWindow(app)
+
+	setupWindowLifecycle(window)
+	setupApplicationEvents(app, window)
+	setupSystemTray(app, window)
+
+	core, err := jadeApp.NewApp(app.Context(), migrations, app)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer core.Close()
+
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func newApplication(onSecondInstance func()) *application.App {
+	return application.New(application.Options{
 		Name:        "Jade",
 		Description: "Just Another Download Engine",
+
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},
+
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "com.faaizhaikal.jade",
+			OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
+				onSecondInstance()
+			},
+		},
+
+		Windows: application.WindowsOptions{
+			DisableQuitOnLastWindowClosed: true,
+		},
+		Linux: application.LinuxOptions{
+			DisableQuitOnLastWindowClosed: true,
+		},
 		Mac: application.MacOptions{
-			ApplicationShouldTerminateAfterLastWindowClosed: true,
+			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
 	})
+}
 
-	// main window
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+func newMainWindow(app *application.App) application.Window {
+	return app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  "Jade",
 		Width:  1000,
 		Height: 618,
@@ -46,18 +80,54 @@ func main() {
 		},
 		URL: "/",
 	})
+}
 
-	ctx := context.Background()
-	core, err := jadeApp.NewApp(ctx, migrations, app)
-	if err != nil {
-		log.Fatal(err)
+func setupWindowLifecycle(window application.Window) {
+	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		event.Cancel()
+
+		application.InvokeAsync(func() {
+			window.Hide()
+		})
+	})
+}
+
+func setupApplicationEvents(app *application.App, window application.Window) {
+	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(_ *application.ApplicationEvent) {
+		showWindow(window)
+	})
+}
+
+func setupSystemTray(app *application.App, window application.Window) {
+	menu := app.NewMenu()
+	menu.Add("Show Window").OnClick(func(_ *application.Context) {
+		showWindow(window)
+	})
+	menu.Add("Quit").OnClick(func(_ *application.Context) {
+		app.Quit()
+	})
+
+	tray := app.SystemTray.New()
+	tray.SetMenu(menu)
+	tray.AttachWindow(window)
+
+	tray.OnClick(func() {
+		showWindow(window)
+	})
+
+	tray.OnRightClick(func() {
+		tray.ShowMenu()
+	})
+}
+
+func showWindow(window application.Window) {
+	if window == nil {
 		return
 	}
-	defer core.Close()
 
-	// Run the application. This blocks until the application has been exited.
-	err = app.Run()
-	if err != nil {
-		log.Fatal(err)
-	}
+	application.InvokeAsync(func() {
+		window.Show()
+		window.Restore()
+		window.Focus()
+	})
 }
