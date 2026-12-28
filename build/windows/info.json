@@ -1,0 +1,17 @@
+{
+	"fixed": {
+		"file_version": "1.0.0-beta.1",
+		"product_version": "1.0.0-beta.1"
+	},
+	"info": {
+		"0409": {
+			"FileVersion": "1.0.0-beta.1",
+			"ProductVersion": "1.0.0-beta.1",
+			"CompanyName": "Faaiz",
+			"FileDescription": "Just Another Download Engine",
+			"LegalCopyright": "(c) 2026, Faaiz",
+			"ProductName": "Jade",
+			"Comments": "This is a comment"
+		}
+	}
+}
