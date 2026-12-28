@@ -118,6 +118,11 @@ func (p *ActiveDownloadProducer) AddDownloadedBytes(id string, n int64) {
 	}
 
 	payload.DownloadedBytes += n
+	if payload.TotalBytes <= 0 {
+		payload.TotalBytes = payload.DownloadedBytes
+	} else if payload.DownloadedBytes > payload.TotalBytes {
+		payload.DownloadedBytes = payload.TotalBytes
+	}
 	p.payloads[id] = payload
 }
 

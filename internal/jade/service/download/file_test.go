@@ -3,6 +3,7 @@ package download
 import (
 	"errors"
 	"jade/internal/apperr"
+	"jade/internal/jade/dao"
 	"os"
 	"path/filepath"
 	"testing"
@@ -47,5 +48,39 @@ func TestCreateReturnsDuplicateErrorWithoutRenaming(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "archive (1).zip")); !os.IsNotExist(err) {
 		t.Fatal("Create unexpectedly created a numbered candidate")
+	}
+}
+
+func TestRemoveDownloadedFileIgnoresMissingFile(t *testing.T) {
+	fileManager := &LocalFileManager{}
+	record := &dao.Download{
+		FileName:        "missing.zip",
+		DestinationPath: t.TempDir(),
+	}
+	missing := filepath.Join(t.TempDir(), "missing.zip")
+	record.TempPath = missing
+
+	if err := removeDownloadedFile(fileManager, record); err != nil {
+		t.Fatalf("removeDownloadedFile returned error for missing file: %v", err)
+	}
+}
+
+func TestAddDownloadProgressDoesNotExceedKnownTotal(t *testing.T) {
+	record := &dao.Download{TotalBytes: 10}
+
+	addDownloadProgress(record, 12)
+
+	if record.DownloadedBytes != 10 {
+		t.Fatalf("downloaded bytes = %d, want 10", record.DownloadedBytes)
+	}
+}
+
+func TestAddDownloadProgressUsesKnownSizeForUnknownTotal(t *testing.T) {
+	record := &dao.Download{}
+
+	addDownloadProgress(record, 25)
+
+	if record.TotalBytes != 25 || record.DownloadedBytes != 25 {
+		t.Fatalf("progress = %d/%d, want 25/25", record.DownloadedBytes, record.TotalBytes)
 	}
 }

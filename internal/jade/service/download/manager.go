@@ -340,17 +340,8 @@ func (m *DownloadManager) DeleteFileAndHistory(ctx context.Context, id string) e
 	if record == nil {
 		return fmt.Errorf("download %s not found", id)
 	}
-	if record.Status != constant.DownloadStatusCompleted {
-		return fmt.Errorf("download %s has no completed file", id)
-	}
-	fileName := record.FileName
-	directory := record.DestinationPath
-	if record.TempPath != "" {
-		fileName = record.TempPath
-		directory = ""
-	}
-	if err := m.fileManager.Remove(fileName, directory); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("delete downloaded file %s: %w", fileName, err)
+	if err := removeDownloadedFile(m.fileManager, record); err != nil {
+		return err
 	}
 
 	persistCtx := context.WithoutCancel(ctx)
@@ -358,6 +349,19 @@ func (m *DownloadManager) DeleteFileAndHistory(ctx context.Context, id string) e
 		return err
 	}
 	m.producer.Delete(id)
+	return nil
+}
+
+func removeDownloadedFile(fileManager FileManager, record *dao.Download) error {
+	fileName := record.FileName
+	directory := record.DestinationPath
+	if record.TempPath != "" {
+		fileName = record.TempPath
+		directory = ""
+	}
+	if err := fileManager.Remove(fileName, directory); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("delete downloaded file %s: %w", fileName, err)
+	}
 	return nil
 }
 
@@ -485,6 +489,15 @@ func (m *DownloadManager) cleanupRecord(record *dao.Download) {
 	}
 }
 
+func addDownloadProgress(record *dao.Download, n int64) {
+	record.DownloadedBytes += n
+	if record.TotalBytes <= 0 {
+		record.TotalBytes = record.DownloadedBytes
+	} else if record.DownloadedBytes > record.TotalBytes {
+		record.DownloadedBytes = record.TotalBytes
+	}
+}
+
 func (m *DownloadManager) run(ctx context.Context, record *dao.Download, initialStart bool) error {
 	parsedURL, err := ParseURL(record.URL)
 	if err != nil {
@@ -546,7 +559,7 @@ func (m *DownloadManager) run(ctx context.Context, record *dao.Download, initial
 		Record:        record,
 		ProbeResponse: resp,
 		OnProgress: func(n int64) {
-			record.DownloadedBytes += n
+			addDownloadProgress(record, n)
 			m.producer.AddDownloadedBytes(record.ID, n)
 		},
 	}

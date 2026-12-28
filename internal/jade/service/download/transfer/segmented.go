@@ -131,6 +131,11 @@ func (t *SegmentedTransfer) Execute(ctx context.Context, req download.TransferRe
 		total += segment.DownloadedBytes
 	}
 	record.DownloadedBytes = total
+	if record.TotalBytes <= 0 {
+		record.TotalBytes = total
+	} else if record.DownloadedBytes > record.TotalBytes {
+		record.DownloadedBytes = record.TotalBytes
+	}
 
 	if err := t.fileManager.Sync(file); err != nil {
 		return fmt.Errorf("sync downloaded file: %w", err)
