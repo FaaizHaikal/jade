@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"jade/internal/constant"
 	"jade/internal/jade/dao"
+	"jade/internal/logging"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -37,14 +38,14 @@ func (r *settingRepository) SeedDefault(ctx context.Context) error {
 
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("failed to begin seed transaction: %w", err)
+		return logging.Wrap("begin settings seed transaction", err)
 	}
 	defer tx.Rollback()
 
 	for key, value := range defaults {
 		raw, err := json.Marshal(value)
 		if err != nil {
-			return fmt.Errorf("failed to marshal default setting %q: %w", key, err)
+			return logging.Wrap(fmt.Sprintf("marshal default setting %q", key), err)
 		}
 
 		_, err = tx.ExecContext(ctx, `
@@ -53,12 +54,12 @@ func (r *settingRepository) SeedDefault(ctx context.Context) error {
         `, key, string(raw), time.Now().UnixMilli())
 
 		if err != nil {
-			return fmt.Errorf("failed to seed default setting %q: %w", key, err)
+			return logging.Wrap(fmt.Sprintf("seed default setting %q", key), err)
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("failed to commit default settings: %w", err)
+		return logging.Wrap("commit default settings", err)
 	}
 
 	return nil
@@ -67,7 +68,7 @@ func (r *settingRepository) SeedDefault(ctx context.Context) error {
 func (r *settingRepository) GetSettings(ctx context.Context) (*dao.AppSetting, error) {
 	var rows []dao.Setting
 	if err := r.db.SelectContext(ctx, &rows, `SELECT key, value FROM settings`); err != nil {
-		return nil, fmt.Errorf("failed to query settings: %w", err)
+		return nil, logging.Wrap("query settings", err)
 	}
 
 	var settings dao.AppSetting
@@ -83,7 +84,7 @@ func (r *settingRepository) GetSettings(ctx context.Context) (*dao.AppSetting, e
 func (r *settingRepository) UpdateSettings(ctx context.Context, settings *dao.AppSetting) error {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("failed to begin settings update: %w", err)
+		return logging.Wrap("begin settings update transaction", err)
 	}
 	defer tx.Rollback()
 
@@ -95,7 +96,7 @@ func (r *settingRepository) UpdateSettings(ctx context.Context, settings *dao.Ap
 	for key, value := range values {
 		raw, err := json.Marshal(value)
 		if err != nil {
-			return fmt.Errorf("failed to marshal setting %q: %w", key, err)
+			return logging.Wrap(fmt.Sprintf("marshal setting %q", key), err)
 		}
 
 		result, err := tx.ExecContext(ctx, `
@@ -103,25 +104,25 @@ func (r *settingRepository) UpdateSettings(ctx context.Context, settings *dao.Ap
 			WHERE key = ?
 		`, string(raw), time.Now().UnixMilli(), key)
 		if err != nil {
-			return fmt.Errorf("failed to update setting %q: %w", key, err)
+			return logging.Wrap(fmt.Sprintf("update setting %q", key), err)
 		}
 
 		rows, err := result.RowsAffected()
 		if err != nil {
-			return fmt.Errorf("failed to inspect setting update %q: %w", key, err)
+			return logging.Wrap(fmt.Sprintf("inspect setting update %q", key), err)
 		}
 		if rows == 0 {
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO settings (key, value, updated_at)
 				VALUES (?, ?, ?)
 			`, key, string(raw), time.Now().UnixMilli()); err != nil {
-				return fmt.Errorf("failed to insert setting %q: %w", key, err)
+				return logging.Wrap(fmt.Sprintf("insert setting %q", key), err)
 			}
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("failed to commit settings update: %w", err)
+		return logging.Wrap("commit settings update", err)
 	}
 	return nil
 }
@@ -141,7 +142,7 @@ func unmarshalSetting(key constant.AppSettingKey, raw json.RawMessage, settings 
 	}
 
 	if err := json.Unmarshal(raw, target); err != nil {
-		return fmt.Errorf("failed to unmarshal setting %q: %w", key, err)
+		return logging.Wrap(fmt.Sprintf("unmarshal setting %q", key), err)
 	}
 
 	return nil

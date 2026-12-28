@@ -2,9 +2,9 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"jade/internal/jade/dao"
 	"jade/internal/jade/service/setting"
+	"jade/internal/logging"
 )
 
 type SettingService struct {
@@ -36,25 +36,25 @@ func (s *SettingService) UpdateSettings(ctx context.Context, settings dao.AppSet
 		settings.General.LaunchOnStartup = false
 	}
 	if settings.Network.MaxConcurrentDownloads < 0 {
-		return fmt.Errorf("maximum concurrent downloads must be 0 or greater")
+		return logging.Errorf("maximum concurrent downloads must be 0 or greater")
 	}
 	if settings.Network.MaxConnections < 1 {
-		return fmt.Errorf("maximum connections must be 1 or greater")
+		return logging.Errorf("maximum connections must be 1 or greater")
 	}
 	if settings.Network.SpeedLimitBit < 0 {
-		return fmt.Errorf("speed limit must be 0 or greater")
+		return logging.Errorf("speed limit must be 0 or greater")
 	}
 	if !settings.Network.SpeedLimitUnit.Valid() {
-		return fmt.Errorf("invalid speed limit unit")
+		return logging.Errorf("invalid speed limit unit")
 	}
 	if !settings.General.SpeedDisplayUnit.Valid() {
-		return fmt.Errorf("invalid speed display unit")
+		return logging.Errorf("invalid speed display unit")
 	}
 	if err := s.settingManager.UpdateSettings(ctx, settings); err != nil {
-		return err
+		return logging.Wrap("update settings", err)
 	}
 	if err := setting.ConfigureStartup(settings.General.LaunchOnStartup); err != nil {
-		return err
+		return logging.Wrap("configure startup", err)
 	}
 	if s.onUpdated != nil {
 		s.onUpdated(ctx)

@@ -6,6 +6,7 @@ import (
 	"jade/internal/constant"
 	"jade/internal/jade/dao"
 	"jade/internal/jade/dto/request"
+	"jade/internal/logging"
 	"strings"
 
 	"github.com/jmoiron/sqlx"
@@ -43,7 +44,7 @@ func (r *downloadRepository) GetDownloadList(ctx context.Context, req *request.L
 	var total int64
 	countQuery := "SELECT COUNT(*) FROM downloads" + where
 	if err := r.db.GetContext(ctx, &total, countQuery, whereArgs...); err != nil {
-		return nil, 0, fmt.Errorf("failed to query count downloads: %w", err)
+		return nil, 0, logging.Wrap("query download count", err)
 	}
 
 	listQuery := "SELECT * FROM downloads" + where +
@@ -52,7 +53,7 @@ func (r *downloadRepository) GetDownloadList(ctx context.Context, req *request.L
 
 	downloads := make([]*dao.Download, 0)
 	if err := r.db.SelectContext(ctx, &downloads, listQuery, listArgs...); err != nil {
-		return nil, 0, fmt.Errorf("failed to query list downloads: %w", err)
+		return nil, 0, logging.Wrap("query download list", err)
 	}
 
 	return downloads, total, nil
@@ -72,7 +73,7 @@ func (r *downloadRepository) GetDownloadsByStatus(ctx context.Context, statuses 
 	var downloads []*dao.Download
 	query := "SELECT * FROM downloads WHERE status IN (" + placeholders + ")"
 	if err := r.db.SelectContext(ctx, &downloads, query, args...); err != nil {
-		return nil, fmt.Errorf("failed to query downloads by status: %w", err)
+		return nil, logging.Wrap("query downloads by status", err)
 	}
 	return downloads, nil
 }
@@ -80,7 +81,7 @@ func (r *downloadRepository) GetDownloadsByStatus(ctx context.Context, statuses 
 func (r *downloadRepository) GetDownload(ctx context.Context, id string) (*dao.Download, error) {
 	var download dao.Download
 	if err := r.db.GetContext(ctx, &download, `SELECT * FROM downloads WHERE id = ?`, id); err != nil {
-		return nil, fmt.Errorf("failed to get download %s: %w", id, err)
+		return nil, logging.Wrap(fmt.Sprintf("get download %s", id), err)
 	}
 	return &download, nil
 }
@@ -98,7 +99,7 @@ func (r *downloadRepository) InsertHistory(ctx context.Context, d *dao.Download)
 		)
 	`
 	if _, err := r.db.NamedExecContext(ctx, query, d); err != nil {
-		return fmt.Errorf("insert download: %w", err)
+		return logging.Wrap("insert download", err)
 	}
 	return nil
 }
@@ -121,10 +122,10 @@ func (r *downloadRepository) UpdateHistory(ctx context.Context, d *dao.Download)
 	`
 	res, err := r.db.NamedExecContext(ctx, query, d)
 	if err != nil {
-		return fmt.Errorf("update download: %w", err)
+		return logging.Wrap("update download", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("update download: no row with id %s", d.ID)
+		return logging.Errorf("update download: no row with id %s", d.ID)
 	}
 	return nil
 }
@@ -132,10 +133,10 @@ func (r *downloadRepository) UpdateHistory(ctx context.Context, d *dao.Download)
 func (r *downloadRepository) DeleteHistory(ctx context.Context, id string) error {
 	res, err := r.db.ExecContext(ctx, `DELETE FROM downloads WHERE id = ?`, id)
 	if err != nil {
-		return fmt.Errorf("delete download history %s: %w", id, err)
+		return logging.Wrap(fmt.Sprintf("delete download history %s", id), err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("delete download history: no row with id %s", id)
+		return logging.Errorf("delete download history: no row with id %s", id)
 	}
 	return nil
 }
@@ -147,7 +148,7 @@ func (r *downloadRepository) InsertSegment(ctx context.Context, segments []*dao.
 
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
+		return logging.Wrap("begin download segment transaction", err)
 	}
 	defer tx.Rollback()
 
@@ -165,12 +166,12 @@ func (r *downloadRepository) InsertSegment(ctx context.Context, segments []*dao.
 			seg.DownloadedBytes, seg.Status, seg.LastError,
 			seg.CreatedAt, seg.CompletedAt,
 		); err != nil {
-			return fmt.Errorf("insert segment %d: %w", seg.Index, err)
+			return logging.Wrap(fmt.Sprintf("insert download segment %d", seg.Index), err)
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit tx: %w", err)
+		return logging.Wrap("commit download segment transaction", err)
 	}
 	return nil
 }
@@ -188,14 +189,14 @@ func (r *downloadRepository) UpdateSegment(ctx context.Context, seg *dao.Downloa
 		seg.DownloadedBytes, seg.Status, seg.LastError,
 		seg.CompletedAt, seg.DownloadID, seg.Index,
 	); err != nil {
-		return fmt.Errorf("update segment %s/%d: %w", seg.DownloadID, seg.Index, err)
+		return logging.Wrap(fmt.Sprintf("update segment %s/%d", seg.DownloadID, seg.Index), err)
 	}
 	return nil
 }
 
 func (r *downloadRepository) DeleteSegments(ctx context.Context, downloadId string) error {
 	if _, err := r.db.ExecContext(ctx, `DELETE FROM download_segments WHERE download_id = ?`, downloadId); err != nil {
-		return fmt.Errorf("delete download segments %s: %w", downloadId, err)
+		return logging.Wrap(fmt.Sprintf("delete download segments %s", downloadId), err)
 	}
 	return nil
 }
@@ -207,7 +208,7 @@ func (r *downloadRepository) GetDownloadSegments(ctx context.Context, downloadId
 	`
 	segments := make([]*dao.DownloadSegment, 0)
 	if err := r.db.SelectContext(ctx, &segments, query, downloadId); err != nil {
-		return nil, fmt.Errorf("failed to query get download segments: %w", err)
+		return nil, logging.Wrap("query download segments", err)
 	}
 
 	return segments, nil

@@ -2,8 +2,8 @@ package infra
 
 import (
 	"context"
-	"errors"
 	"jade/internal/config"
+	"jade/internal/logging"
 	"os"
 	"path/filepath"
 
@@ -17,7 +17,7 @@ const (
 func Registry(ctx context.Context, cfg *config.Config) (*Infra, error) {
 	sqlite, err := NewSQLite(ctx, cfg.Paths.Database)
 	if err != nil {
-		return nil, err
+		return nil, logging.Wrap("initialize SQLite", err)
 	}
 
 	infra := &Infra{}
@@ -28,16 +28,16 @@ func Registry(ctx context.Context, cfg *config.Config) (*Infra, error) {
 
 func NewSQLite(ctx context.Context, dbPath string) (*SQLite, error) {
 	if dbPath == "" {
-		return nil, errors.New("database path is required")
+		return nil, logging.Errorf("database path is required")
 	}
 
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0700); err != nil {
-		return nil, err
+		return nil, logging.Wrap("create database directory", err)
 	}
 
 	db, err := sqlx.Open("sqlite", dbPath)
 	if err != nil {
-		return nil, err
+		return nil, logging.Wrap("open SQLite database", err)
 	}
 
 	db.SetMaxOpenConns(1)
@@ -49,7 +49,7 @@ func NewSQLite(ctx context.Context, dbPath string) (*SQLite, error) {
 	}
 
 	if err := db.PingContext(ctx); err != nil {
-		return cleanup(err)
+		return cleanup(logging.Wrap("ping SQLite database", err))
 	}
 
 	pragmas := []string{
@@ -61,7 +61,7 @@ func NewSQLite(ctx context.Context, dbPath string) (*SQLite, error) {
 
 	for _, pragma := range pragmas {
 		if _, err := db.ExecContext(ctx, pragma); err != nil {
-			return cleanup(err)
+			return cleanup(logging.Wrap("configure SQLite", err))
 		}
 	}
 

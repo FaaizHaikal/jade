@@ -3,8 +3,10 @@ package main
 import (
 	"embed"
 	"log"
+	"runtime/debug"
 
 	jadeApp "jade/internal/app"
+	"jade/internal/logging"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -17,6 +19,19 @@ var assets embed.FS
 var migrations embed.FS
 
 func main() {
+	logFile, err := logging.Setup()
+	if err != nil {
+		log.Printf("failed to set up local logging: %v", err)
+	} else {
+		defer logFile.Close()
+	}
+
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			log.Printf("panic: %v\n%s", recovered, debug.Stack())
+		}
+	}()
+
 	var window application.Window
 
 	app := newApplication(func() {
@@ -31,12 +46,13 @@ func main() {
 
 	core, err := jadeApp.NewApp(app.Context(), migrations, app)
 	if err != nil {
-		log.Fatal(err)
+		log.Printf("failed to initialize application core: %v", err)
+		return
 	}
 	defer core.Close()
 
 	if err := app.Run(); err != nil {
-		log.Fatal(err)
+		log.Printf("application stopped with error: %v", err)
 	}
 }
 

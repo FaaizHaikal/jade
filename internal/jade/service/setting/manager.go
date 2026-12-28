@@ -2,10 +2,10 @@ package setting
 
 import (
 	"context"
-	"fmt"
 	"jade/internal/constant"
 	"jade/internal/jade/dao"
 	"jade/internal/jade/repository"
+	"jade/internal/logging"
 	"os"
 	"path/filepath"
 	"sync"
@@ -24,24 +24,24 @@ type Reader interface {
 
 func NewSettingManager(ctx context.Context, repo repository.SettingRepository) (*SettingManager, error) {
 	if err := repo.SeedDefault(ctx); err != nil {
-		return nil, fmt.Errorf("failed to seed default settings: %w", err)
+		return nil, logging.Wrap("seed default settings", err)
 	}
 
 	settings, err := repo.GetSettings(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get settings: %w", err)
+		return nil, logging.Wrap("get settings", err)
 	}
 
 	changed := normalizeSettings(settings)
 	if changed {
 		if err := repo.UpdateSettings(ctx, settings); err != nil {
-			return nil, fmt.Errorf("failed to normalize settings: %w", err)
+			return nil, logging.Wrap("normalize settings", err)
 		}
 	}
 
 	if settings.General.LaunchOnStartup {
 		if err := ConfigureStartup(true); err != nil {
-			return nil, fmt.Errorf("failed to configure startup: %w", err)
+			return nil, logging.Wrap("configure startup", err)
 		}
 	}
 
@@ -78,7 +78,7 @@ func normalizeSettings(settings *dao.AppSetting) bool {
 
 func (s *SettingManager) UpdateSettings(ctx context.Context, settings dao.AppSetting) error {
 	if err := s.repo.UpdateSettings(ctx, &settings); err != nil {
-		return err
+		return logging.Wrap("update settings", err)
 	}
 
 	s.mu.Lock()

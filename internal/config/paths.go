@@ -9,6 +9,7 @@ import (
 type Paths struct {
 	DataDir  string
 	Database string
+	LogFile  string
 }
 
 func NewPaths() Paths {
@@ -17,5 +18,6 @@ func NewPaths() Paths {
 	return Paths{
 		DataDir:  dataDir,
 		Database: filepath.Join(dataDir, "jade.db"),
+		LogFile:  filepath.Join(dataDir, "logs", "jade.log"),
 	}
 }

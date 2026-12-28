@@ -2,10 +2,10 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"jade/internal/jade/repository"
 	downloadpkg "jade/internal/jade/service/download"
 	"jade/internal/jade/service/setting"
+	"jade/internal/logging"
 	"path/filepath"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -39,7 +39,7 @@ func (s *DialogService) SelectDirectory() (string, error) {
 		PromptForSingleSelection()
 
 	if err != nil {
-		return "", fmt.Errorf("failed to select directory: %w", err)
+		return "", logging.Wrap("select download directory", err)
 	}
 	return path, nil
 }
@@ -47,28 +47,34 @@ func (s *DialogService) SelectDirectory() (string, error) {
 func (s *DialogService) OpenDirectory(ctx context.Context, downloadId string) error {
 	record, err := s.downloadRepo.GetDownload(ctx, downloadId)
 	if err != nil {
-		return err
+		return logging.Wrap("get download for opening directory", err)
 	}
 
 	dir, err := downloadpkg.ResolvePath(record.DestinationPath)
 	if err != nil {
-		return err
+		return logging.Wrap("resolve download directory", err)
 	}
 
-	return s.wails.Env.OpenFileManager(dir, false)
+	if err := s.wails.Env.OpenFileManager(dir, false); err != nil {
+		return logging.Wrap("open download directory", err)
+	}
+	return nil
 }
 
 func (s *DialogService) OpenFile(ctx context.Context, downloadId string) error {
 	record, err := s.downloadRepo.GetDownload(ctx, downloadId)
 	if err != nil {
-		return err
+		return logging.Wrap("get download for opening file", err)
 	}
 
 	dir, err := downloadpkg.ResolvePath(record.DestinationPath)
 	if err != nil {
-		return err
+		return logging.Wrap("resolve downloaded file directory", err)
 	}
 
 	path := filepath.Join(dir, record.FileName)
-	return s.wails.Browser.OpenFile(path)
+	if err := s.wails.Browser.OpenFile(path); err != nil {
+		return logging.Wrap("open downloaded file", err)
+	}
+	return nil
 }

@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"jade/internal/constant"
 	"jade/internal/jade/dao"
 	"jade/internal/jade/dto/request"
@@ -13,6 +12,7 @@ import (
 	"jade/internal/jade/service/event/producer"
 	"jade/internal/jade/service/setting"
 	"jade/internal/jade/validation"
+	"jade/internal/logging"
 	"net"
 	"net/http"
 	"time"
@@ -67,7 +67,7 @@ func NewDownloadService(
 	)
 	downloadManager.SetDownloadNotifier(notifier)
 	if err := downloadManager.Initialize(context.WithoutCancel(ctx)); err != nil {
-		return nil, fmt.Errorf("initialize download manager: %w", err)
+		return nil, logging.Wrap("initialize download manager", err)
 	}
 
 	return &DownloadService{
@@ -83,7 +83,7 @@ func (s *DownloadService) GetDownloadList(ctx context.Context, req *request.List
 
 	downloads, total, err := s.repo.GetDownloadList(ctx, req)
 	if err != nil {
-		return response.Page[response.Download]{}, err
+		return response.Page[response.Download]{}, logging.Wrap("get download list", err)
 	}
 
 	items := make([]response.Download, len(downloads))
@@ -99,13 +99,13 @@ func (s *DownloadService) GetDownloadList(ctx context.Context, req *request.List
 func (s *DownloadService) ProbeMetadata(ctx context.Context, rawURL string) (*response.ProbeMetadataResult, error) {
 	parsedURL, err := downloadpkg.ParseURL(rawURL)
 	if err != nil {
-		return nil, err
+		return nil, logging.Wrap("parse download URL", err)
 	}
 
 	destinationPath := s.settingManager.GetDownloadPath()
 	fileName, err := downloadpkg.ResolveFileName(nil, parsedURL, constant.DefaultDownloadFileName, destinationPath)
 	if err != nil {
-		return nil, err
+		return nil, logging.Wrap("resolve download file name", err)
 	}
 	result := &response.ProbeMetadataResult{
 		FileName:        fileName,
@@ -130,7 +130,7 @@ func (s *DownloadService) ProbeMetadata(ctx context.Context, rawURL string) (*re
 
 	fileName, err = downloadpkg.ResolveFileName(resp, parsedURL, constant.DefaultDownloadFileName, destinationPath)
 	if err != nil {
-		return nil, err
+		return nil, logging.Wrap("resolve response file name", err)
 	}
 	result.FileName = fileName
 	result.Category = downloadpkg.DetectCategory(fileName)
@@ -153,7 +153,7 @@ func (s *DownloadService) DownloadURL(ctx context.Context, req *request.AddDownl
 		CreatedAt:       dao.NewUnixMilliTimeNow(),
 	}
 	if err := s.repo.InsertHistory(ctx, record); err != nil {
-		return fmt.Errorf("failed to insert history: %w", err)
+		return logging.Wrap("insert download history", err)
 	}
 
 	s.downloadManager.Enqueue(ctx, record)
