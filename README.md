@@ -4,6 +4,10 @@
 
 A free and open-source desktop download manager.
 
+## Platform
+
+- Windows (currently supported)
+
 ## Features
 
 - Download management with pause, resume, and cancellation
@@ -13,11 +17,9 @@ A free and open-source desktop download manager.
 - Desktop notifications
 - Download history and progress tracking
 
-## Tech stack
+## Tech Stack
 
-- [Go](https://go.dev/) for the application and download engine
-- [Wails](https://wails.io/) for the desktop application framework
-- [React](https://react.dev/) and [TypeScript](https://www.typescriptlang.org/) for the interface
-- [Vite](https://vite.dev/) for frontend tooling
-- [SQLite](https://sqlite.org/) for local storage
-- [Lucide](https://lucide.dev/) for interface icons
+- [Go](https://go.dev/) — Application and download engine
+- [Wails](https://wails.io/) — Desktop application framework
+- [React](https://react.dev/) and [TypeScript](https://www.typescriptlang.org/) — User interface
+- [SQLite](https://sqlite.org/) — Local database
