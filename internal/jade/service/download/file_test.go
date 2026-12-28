@@ -4,10 +4,45 @@ import (
 	"errors"
 	"jade/internal/apperr"
 	"jade/internal/jade/dao"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestResolveFileNamePrefersContentDisposition(t *testing.T) {
+	resp := &http.Response{
+		Header: http.Header{"Content-Disposition": []string{`attachment; filename="archive.zip"`}},
+		Request: &http.Request{
+			URL: &url.URL{Path: "/opaque-download-token"},
+		},
+	}
+
+	resolved, err := ResolveFileName(resp, &url.URL{Path: "/opaque-download-token"}, "download", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved != "archive.zip" {
+		t.Fatalf("resolved name = %q, want %q", resolved, "archive.zip")
+	}
+}
+
+func TestResolveFileNameRejectsOpaqueURLToken(t *testing.T) {
+	opaqueToken := "Y8__5FYN4-GzdBz0Ki7gTOibg7vcDmBFe84YlvFZCPBVNZIsAIWyDqGsbTI_7qm7sVwBoWNC6f5fu61nEPkaVwZY"
+	parsedURL, err := url.Parse("https://edge.example/f/" + opaqueToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resolved, err := ResolveFileName(&http.Response{Header: http.Header{}}, parsedURL, "download", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved != "download" {
+		t.Fatalf("resolved name = %q, want %q", resolved, "download")
+	}
+}
 
 func TestResolveAvailableFileNameUsesNumberedCandidates(t *testing.T) {
 	dir := t.TempDir()

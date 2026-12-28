@@ -86,15 +86,55 @@ func ResolveFileName(resp *http.Response, parsedURL *url.URL, defaultName, direc
 		if fileName := fileNameFromDisposition(disposition); fileName != "" {
 			return ResolveAvailableFileName(sanitizeFilename(fileName), directory)
 		}
+
+		if resp.Request != nil && resp.Request.URL != nil {
+			parsedURL = resp.Request.URL
+		}
 	}
 
 	if parsedURL != nil {
-		if base := path.Base(parsedURL.Path); base != "." && base != "/" && base != "" {
-			return ResolveAvailableFileName(sanitizeFilename(base), directory)
+		if fileName := fileNameFromURL(parsedURL); fileName != "" {
+			return ResolveAvailableFileName(fileName, directory)
 		}
 	}
 
 	return ResolveAvailableFileName(defaultName, directory)
+}
+
+func fileNameFromURL(parsedURL *url.URL) string {
+	if parsedURL == nil {
+		return ""
+	}
+
+	base := path.Base(parsedURL.Path)
+	if base == "." || base == "/" || base == "" {
+		return ""
+	}
+
+	fileName := sanitizeFilename(base)
+	if fileName == "" || fileName == "download" {
+		return ""
+	}
+
+	ext := filepath.Ext(fileName)
+	if ext == "" {
+		if len(fileName) >= 64 {
+			return ""
+		}
+		return fileName
+	}
+
+	extension := strings.TrimPrefix(ext, ".")
+	if len(extension) > 10 {
+		return ""
+	}
+	for _, r := range extension {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') {
+			return ""
+		}
+	}
+
+	return fileName
 }
 
 func ResolveAvailableFileName(fileName, directory string) (string, error) {

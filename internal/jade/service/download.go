@@ -103,7 +103,7 @@ func (s *DownloadService) ProbeMetadata(ctx context.Context, rawURL string) (*re
 	}
 
 	destinationPath := s.settingManager.GetDownloadPath()
-	fileName, err := downloadpkg.ResolveFileName(nil, parsedURL, constant.DefaultDownloadFileName, destinationPath)
+	fileName, err := downloadpkg.ResolveAvailableFileName(constant.DefaultDownloadFileName, destinationPath)
 	if err != nil {
 		return nil, logging.Wrap("resolve download file name", err)
 	}
