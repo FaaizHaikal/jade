@@ -120,12 +120,27 @@ func (s *DownloadService) ProbeMetadata(ctx context.Context, rawURL string) (*re
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return result, nil
+		return nil, logging.Wrap("probe download URL", err)
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusMethodNotAllowed || resp.StatusCode == http.StatusNotImplemented {
+		resp.Body.Close()
+		getReq, err := http.NewRequestWithContext(ctx, http.MethodGet, parsedURL.String(), nil)
+		if err != nil {
+			return nil, logging.Wrap("create GET probe request", err)
+		}
+		getReq.Header.Set(constant.HeaderRange, "bytes=0-0")
+		getReq.Header.Set(constant.HeaderAcceptEncoding, "identity")
+		resp, err = s.client.Do(getReq)
+		if err != nil {
+			return nil, logging.Wrap("GET probe download URL", err)
+		}
+		defer resp.Body.Close()
+	}
+
 	if resp.StatusCode >= 400 {
-		return result, nil
+		return nil, logging.Errorf("probe download URL: server returned HTTP %d", resp.StatusCode)
 	}
 
 	fileName, err = downloadpkg.ResolveFileName(resp, parsedURL, constant.DefaultDownloadFileName, destinationPath)

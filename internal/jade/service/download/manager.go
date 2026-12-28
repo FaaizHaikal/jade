@@ -464,6 +464,7 @@ func (m *DownloadManager) execute(ctx context.Context, runtime *runningDownload)
 		Status:          record.Status,
 		DownloadedBytes: record.DownloadedBytes,
 		TotalBytes:      record.TotalBytes,
+		LastError:       record.LastError,
 		SpeedUnit:       m.settingReader.GetSetting().General.SpeedDisplayUnit,
 	})
 	m.producer.Emit()

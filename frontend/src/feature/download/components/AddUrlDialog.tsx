@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState } from "react";
 import {
   DownloadService,
@@ -102,9 +103,17 @@ function AddUrlDialog({ open, onClose, onAdded }: AddUrlDialogProps) {
   async function handleNext() {
     const trimmed = request.url.trim();
     if (!trimmed) return;
+    let parsedURL: URL;
     try {
-      new URL(trimmed);
+      parsedURL = new URL(trimmed);
     } catch {
+      setError("Not a valid URL");
+      return;
+    }
+    if (
+      (parsedURL.protocol !== "http:" && parsedURL.protocol !== "https:") ||
+      !parsedURL.hostname
+    ) {
       setError("Not a valid URL");
       return;
     }
@@ -132,8 +141,15 @@ function AddUrlDialog({ open, onClose, onAdded }: AddUrlDialogProps) {
         setFileExtension("");
       }
       setTotalBytes(meta?.totalBytes ?? 0);
-    } catch {
+    } catch (e) {
       if (id !== probeIdRef.current) return;
+      setError(
+        e instanceof Error
+          ? e.message
+          : typeof e === "string"
+            ? e
+            : "Could not reach this URL",
+      );
       update({
         url: trimmed,
         fileName: "",
@@ -141,6 +157,7 @@ function AddUrlDialog({ open, onClose, onAdded }: AddUrlDialogProps) {
         destinationPath: "",
       });
       setTotalBytes(0);
+      return;
     } finally {
       if (id === probeIdRef.current) setProbing(false);
     }
